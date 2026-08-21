@@ -799,6 +799,27 @@ function refreshOrdersView(){
   if(loggedEmp&&(curETab==='Orders'||curETab==='Process'))renderEmp(curETab);
 }
 
+// ═══════════ FIRESTORE SYNC (ADMIN LOGIN CREDENTIALS) ═══════════
+// Admin email/username/password ko Firestore me save karta hai taaki
+// page refresh ya doosre device par bhi naya password yaad rahe
+function saveAdminSettingsToFirestore(){
+  if(typeof db==='undefined')return;
+  db.collection('settings').doc('admin').set({email:ADMIN.email,username:ADMIN.username,pass:ADMIN.pass},{merge:true})
+    .catch(err=>console.error('Firestore admin settings save error:',err));
+}
+// App load hote hi Firestore se latest admin credentials khींच leta hai
+function listenAdminSettingsRealtime(){
+  if(typeof db==='undefined')return;
+  db.collection('settings').doc('admin').onSnapshot(doc=>{
+    if(doc.exists){
+      const d=doc.data();
+      if(d.email)ADMIN.email=d.email;
+      if(d.username)ADMIN.username=d.username;
+      if(d.pass)ADMIN.pass=d.pass;
+    }
+  },err=>console.error('Firestore admin settings listen error:',err));
+}
+
 let OFFERS=[
   {id:'OF001',name:'Summer Sale 2026',code:'SUMMER50',disc:50,cat:'All',start:'2026-07-01',expiry:'2026-08-31',status:'Active',used:1284},
   {id:'OF002',name:'Bedroom Week',code:'BED35',disc:35,cat:'Bedroom',start:'2026-08-18',expiry:'2026-08-25',status:'Active',used:342},
@@ -847,6 +868,7 @@ function init(){
   updateLiveClock();
   setInterval(updateLiveClock,1000);
   listenOrdersRealtime();
+  listenAdminSettingsRealtime();
 }
 function updateLiveClock(){
   const now=new Date();
@@ -1998,8 +2020,16 @@ function saveAdminCreds(){
     if(np.length<6){se('st_credErr','Password must be at least 6 characters');return;}
     if(np!==npc){se('st_credErr','Passwords do not match');return;}
     ADMIN.pass=np;
+    // Firebase Auth password bhi update karein taaki live devices pe login/sync na tootey
+    if(typeof auth!=='undefined'&&auth.currentUser){
+      auth.currentUser.updatePassword(np).catch(err=>{
+        console.error('Firebase Auth password update error:',err);
+        toast('⚠️ Saved, but re-login required for full sync (session too old)');
+      });
+    }
   }
   ADMIN.email=em;ADMIN.username=user;
+  saveAdminSettingsToFirestore();
   byId('st_pass').value='';byId('st_passConf').value='';
   toast('✅ Login credentials updated!');
 }
