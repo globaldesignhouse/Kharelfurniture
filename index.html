@@ -749,16 +749,7 @@ let PRODS=[
   {id:12,name:'Ergonomic Office Chair',price:12200,old:20950,cat:'Office',discount:42,emoji:'🪑',img:'',rating:4.6,reviews:145,stock:18,desc:'Adjustable lumbar support. Mesh back.',warranty:'1 Year',video:''},
 ];
 
-let ORDERS=[
-  {id:'ORD-2841',customer:'Anita Sharma',email:'anita@email.com',phone:'+977 984-1122001',items:[{pid:1,qty:1},{pid:5,qty:2}],total:118850,status:'Delivered',payStatus:'Paid in Full',date:'2026-08-15',address:'Thamel, Kathmandu',pay:'Credit/Debit Card',note:'',cancelReq:null,advAmt:0},
-  {id:'ORD-2840',customer:'Kiran Thapa',email:'kiran@email.com',phone:'+977 984-1122002',items:[{pid:6,qty:1}],total:27950,status:'Processing',payStatus:'Pending',date:'2026-08-16',address:'New Baneshwor, Kathmandu',pay:'Cash on Delivery',note:'',cancelReq:null,advAmt:0},
-  {id:'ORD-2839',customer:'Sunita Gurung',email:'sunita@email.com',phone:'+977 984-1122003',items:[{pid:4,qty:1}],total:45450,status:'Shipped',payStatus:'Advance Paid',date:'2026-08-16',address:'Jawalakhel, Lalitpur',pay:'Advance Payment',note:'',cancelReq:null,advAmt:15000},
-  {id:'ORD-2838',customer:'Arjun Bhattarai',email:'arjun@email.com',phone:'+977 984-1122004',items:[{pid:9,qty:2},{pid:10,qty:1}],total:13500,status:'Pending',payStatus:'Pending',date:'2026-08-17',address:'Boudha, Kathmandu',pay:'eSewa',note:'',cancelReq:null,advAmt:0},
-  {id:'ORD-2837',customer:'Deepa Karki',email:'deepa@email.com',phone:'+977 984-1122005',items:[{pid:2,qty:1}],total:66450,status:'Processing',payStatus:'Partially Paid',date:'2026-08-17',address:'Baluwatar, Kathmandu',pay:'Split Payment',note:'',cancelReq:null,advAmt:0},
-  {id:'ORD-2836',customer:'Nirmala Rai',email:'nirmala@email.com',phone:'+977 984-1122006',items:[{pid:9,qty:2}],total:10400,status:'Cancelled',payStatus:'Refunded',date:'2026-08-14',address:'Bhaktapur',pay:'Khalti',note:'',cancelReq:null,advAmt:0},
-  {id:'ORD-2835',customer:'Yubraj K.C.',email:'yubraj@email.com',phone:'+977 984-1122007',items:[{pid:3,qty:1}],total:34950,status:'Packed',payStatus:'Paid in Full',date:'2026-08-18',address:'Pokhara',pay:'Credit/Debit Card',note:'',cancelReq:null,advAmt:0},
-  {id:'ORD-2834',customer:'Laxmi Poudel',email:'laxmi@email.com',phone:'+977 984-1122008',items:[{pid:7,qty:1},{pid:8,qty:1}],total:80400,status:'Out for Delivery',payStatus:'Paid in Full',date:'2026-08-19',address:'Thamel, Kathmandu',pay:'Cash on Delivery',note:'',cancelReq:null,advAmt:0},
-];
+let ORDERS=[];
 
 // ═══════════ FIRESTORE REAL-TIME SYNC (ORDERS) ═══════════
 // Naya order Firestore me save karta hai (checkout ke baad)
@@ -1025,7 +1016,7 @@ let cart={},wish=new Set();
 let currCat='all',loggedEmp=null,loggedCust=null,loggedAdmin=null,lastOrderId=null;
 let editProdId=null,editEmpId=null,editOfferId=null,editCatId=null,updOrdId=null,replyTktId=null,cancelOrdId=null;
 let DAYEND={};
-let nextPid=21,nextOid=2842,nextOfid=5;
+let nextPid=21,nextOid=1,nextOfid=5;
 let curATab='Overview',curETab='Orders';
 
 // ═══════════ INIT ═══════════
