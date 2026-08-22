@@ -1742,7 +1742,7 @@ function renderAdminOverview(el){
   const rev=ORDERS.filter(o=>o.status!=='Cancelled').reduce((a,o)=>a+o.total,0);
   el.innerHTML=`<div class="dtitle">📊 Dashboard Overview</div>
     <div class="sgrid">
-      <div class="scard" style="border-left-color:#c62828" onclick="aTab('Orders')"><div class="slabel">Total Revenue</div><div class="sval" style="color:#c62828">${SETTINGS.currencySymbol} ${(rev+142580).toLocaleString()}</div><div style="font-size:11px;color:#999;margin-top:4px">Click to view orders</div></div>
+      <div class="scard" style="border-left-color:#c62828" onclick="aTab('Orders')"><div class="slabel">Total Revenue</div><div class="sval" style="color:#c62828">${SETTINGS.currencySymbol} ${rev.toLocaleString()}</div><div style="font-size:11px;color:#999;margin-top:4px">Click to view orders</div></div>
       <div class="scard" style="border-left-color:#ff6f00" onclick="aTab('Orders')"><div class="slabel">Total Orders</div><div class="sval" style="color:#ff6f00">${ORDERS.length}</div><div style="font-size:11px;color:#999;margin-top:4px">Click to manage</div></div>
       <div class="scard" style="border-left-color:#2e7d32" onclick="aTab('Products')"><div class="slabel">Total Products</div><div class="sval" style="color:#2e7d32">${PRODS.length}</div><div style="font-size:11px;color:#999;margin-top:4px">Click to manage</div></div>
       <div class="scard" style="border-left-color:#0d47a1" onclick="aTab('Customers')"><div class="slabel">Customers</div><div class="sval" style="color:#0d47a1">${CUSTS.length}</div><div style="font-size:11px;color:#999;margin-top:4px">Click to view</div></div>
