@@ -877,6 +877,148 @@ let TICKETS=[
   {id:'TKT-077',customer:'Sunita Gurung',issue:'Need assembly help for wardrobe',priority:'Medium',status:'Open',date:'Aug 15'},
 ];
 
+// ═══════════ FIRESTORE SYNC (DAY END) ═══════════
+// Kisi din ka open/close status Firestore me save karta hai taaki refresh
+// ya doosre device par bhi sahi status dikhe
+function saveDayEndToFirestore(dateStr,rec){
+  if(typeof db==='undefined')return;
+  db.collection('dayend').doc(dateStr).set(rec)
+    .catch(err=>console.error('Firestore dayend save error:',err));
+}
+// Har device par live day-end status sunta hai
+function listenDayEndRealtime(){
+  if(typeof db==='undefined')return;
+  db.collection('dayend').onSnapshot(snapshot=>{
+    snapshot.docChanges().forEach(change=>{
+      DAYEND[change.doc.id]=change.type==='removed'?undefined:change.doc.data();
+      if(change.type==='removed')delete DAYEND[change.doc.id];
+    });
+    if(loggedAdmin&&curATab==='Overview')renderAdmin('Overview');
+    if(loggedEmp&&curETab==='DayEnd')renderEmp('DayEnd');
+  },err=>console.error('Firestore dayend listen error:',err));
+}
+
+// ═══════════ FIRESTORE SYNC (PRODUCTS) ═══════════
+function saveProdToFirestore(p){
+  if(typeof db==='undefined')return;
+  db.collection('products').doc(String(p.id)).set(p).catch(err=>console.error('Firestore product save error:',err));
+}
+function deleteProdFromFirestore(pid){
+  if(typeof db==='undefined')return;
+  db.collection('products').doc(String(pid)).delete().catch(err=>console.error('Firestore product delete error:',err));
+}
+function listenProdsRealtime(){
+  if(typeof db==='undefined')return;
+  db.collection('products').onSnapshot(snapshot=>{
+    snapshot.docChanges().forEach(change=>{
+      const data=change.doc.data();const pid=data.id;
+      const idx=PRODS.findIndex(p=>p.id===pid);
+      if(change.type==='removed'){if(idx>-1)PRODS.splice(idx,1);}
+      else if(idx>-1){PRODS[idx]={...PRODS[idx],...data};}
+      else{PRODS.push(data);}
+    });
+    if(loggedAdmin&&curATab==='Products')renderAdmin('Products');
+    renderProds();
+  },err=>console.error('Firestore products listen error:',err));
+}
+
+// ═══════════ FIRESTORE SYNC (OFFERS) ═══════════
+function saveOfferToFirestore(o){
+  if(typeof db==='undefined')return;
+  db.collection('offers').doc(o.id).set(o).catch(err=>console.error('Firestore offer save error:',err));
+}
+function deleteOfferFromFirestore(oid){
+  if(typeof db==='undefined')return;
+  db.collection('offers').doc(oid).delete().catch(err=>console.error('Firestore offer delete error:',err));
+}
+function listenOffersRealtime(){
+  if(typeof db==='undefined')return;
+  db.collection('offers').onSnapshot(snapshot=>{
+    snapshot.docChanges().forEach(change=>{
+      const data=change.doc.data();
+      const idx=OFFERS.findIndex(o=>o.id===change.doc.id);
+      if(change.type==='removed'){if(idx>-1)OFFERS.splice(idx,1);}
+      else if(idx>-1){OFFERS[idx]={...OFFERS[idx],...data};}
+      else{OFFERS.push(data);}
+    });
+    if(loggedAdmin&&curATab==='Offers')renderAdmin('Offers');
+  },err=>console.error('Firestore offers listen error:',err));
+}
+
+// ═══════════ FIRESTORE SYNC (CATEGORIES) ═══════════
+function saveCatToFirestore(c){
+  if(typeof db==='undefined')return;
+  db.collection('categories').doc(c.id).set(c).catch(err=>console.error('Firestore category save error:',err));
+}
+function listenCatsRealtime(){
+  if(typeof db==='undefined')return;
+  db.collection('categories').onSnapshot(snapshot=>{
+    snapshot.docChanges().forEach(change=>{
+      const data=change.doc.data();
+      const idx=CATS.findIndex(c=>c.id===change.doc.id);
+      if(change.type==='removed'){if(idx>-1)CATS.splice(idx,1);}
+      else if(idx>-1){CATS[idx]={...CATS[idx],...data};}
+      else{CATS.push(data);}
+    });
+    buildCatNav();buildHomeCatGrid();
+    if(loggedAdmin&&curATab==='Categories')renderAdmin('Categories');
+  },err=>console.error('Firestore categories listen error:',err));
+}
+
+// ═══════════ FIRESTORE SYNC (CUSTOMERS) ═══════════
+function saveCustToFirestore(c){
+  if(typeof db==='undefined')return;
+  db.collection('customers').doc(c.id).set(c).catch(err=>console.error('Firestore customer save error:',err));
+}
+function listenCustsRealtime(){
+  if(typeof db==='undefined')return;
+  db.collection('customers').onSnapshot(snapshot=>{
+    snapshot.docChanges().forEach(change=>{
+      const data=change.doc.data();
+      const idx=CUSTS.findIndex(c=>c.id===change.doc.id);
+      if(change.type==='removed'){if(idx>-1)CUSTS.splice(idx,1);}
+      else if(idx>-1){CUSTS[idx]={...CUSTS[idx],...data};}
+      else{CUSTS.push(data);}
+    });
+    if(loggedAdmin&&curATab==='Customers')renderAdmin('Customers');
+  },err=>console.error('Firestore customers listen error:',err));
+}
+
+// ═══════════ FIRESTORE SYNC (LEAVE REQUESTS) ═══════════
+function saveLeaveToFirestore(l){
+  if(typeof db==='undefined')return;
+  db.collection('leaves').doc(l.id).set(l).catch(err=>console.error('Firestore leave save error:',err));
+}
+function listenLeavesRealtime(){
+  if(typeof db==='undefined')return;
+  db.collection('leaves').onSnapshot(snapshot=>{
+    snapshot.docChanges().forEach(change=>{
+      const data=change.doc.data();
+      const idx=LEAVES.findIndex(l=>l.id===change.doc.id);
+      if(change.type==='removed'){if(idx>-1)LEAVES.splice(idx,1);}
+      else if(idx>-1){LEAVES[idx]={...LEAVES[idx],...data};}
+      else{LEAVES.push(data);}
+    });
+    if(loggedAdmin&&curATab==='Leaves')renderAdmin('Leaves');
+    if(loggedEmp&&curETab==='Leaves')renderEmp('Leaves');
+  },err=>console.error('Firestore leaves listen error:',err));
+}
+
+// ═══════════ FIRESTORE SYNC (STORE SETTINGS) ═══════════
+function saveStoreSettingsToFirestore(){
+  if(typeof db==='undefined')return;
+  db.collection('settings').doc('store').set(SETTINGS,{merge:true}).catch(err=>console.error('Firestore store settings save error:',err));
+}
+function listenStoreSettingsRealtime(){
+  if(typeof db==='undefined')return;
+  db.collection('settings').doc('store').onSnapshot(doc=>{
+    if(doc.exists){
+      Object.assign(SETTINGS,doc.data());
+      applySettings();applyBrand();
+    }
+  },err=>console.error('Firestore store settings listen error:',err));
+}
+
 let LEAVES=[];
 
 let cart={},wish=new Set();
@@ -901,6 +1043,13 @@ function init(){
   listenOrdersRealtime();
   listenAdminSettingsRealtime();
   listenEmpsRealtime();
+  listenDayEndRealtime();
+  listenProdsRealtime();
+  listenOffersRealtime();
+  listenCatsRealtime();
+  listenCustsRealtime();
+  listenLeavesRealtime();
+  listenStoreSettingsRealtime();
 }
 function updateLiveClock(){
   const now=new Date();
@@ -1172,8 +1321,8 @@ function placeOrder(){
   ORDERS.unshift(newOrder);
   saveOrderToFirestore(newOrder);
   const ex=CUSTS.find(c=>c.email===email);
-  if(ex){ex.orders++;ex.spent+=sub+ship+vat;}
-  else CUSTS.push({id:'C'+CUSTS.length+1,name,email,phone:gv('coPhone'),orders:1,spent:sub+ship+vat,joined:'Aug 2026',address:addr,pass:''});
+  if(ex){ex.orders++;ex.spent+=sub+ship+vat;saveCustToFirestore(ex);}
+  else{const newCust={id:'C'+CUSTS.length+1,name,email,phone:gv('coPhone'),orders:1,spent:sub+ship+vat,joined:'Aug 2026',address:addr,pass:''};CUSTS.push(newCust);saveCustToFirestore(newCust);}
   cart={};updBadges();cm('mCheckout');
   lastOrderId=oid;
   byId('confId').textContent=oid;showPg('confirm');
@@ -1302,7 +1451,7 @@ function custRegister(){
   if(CUSTS.find(c=>c.email===email)){se('acRegErr','Email already registered');return;}
   if(!pass||pass.length<6){se('acRegErr','Password min 6 chars');return;}
   const newC={id:'C'+CUSTS.length+1,name,email,phone:gv('acPhone'),orders:0,spent:0,joined:'Aug 2026',address:'',pass};
-  CUSTS.push(newC);loggedCust=newC;toast('✅ Account created!');renderAcct();
+  CUSTS.push(newC);saveCustToFirestore(newC);loggedCust=newC;toast('✅ Account created!');renderAcct();
 }
 function custLogout(){loggedCust=null;renderAcct();}
 
@@ -1384,14 +1533,26 @@ function todayStr(){return localDateStr(new Date());}
 let dayEndViewDate=null; // null = today; otherwise a jumped-to past/future date
 function ensureDayEnd(dateStr){
   const t=dateStr||todayStr();
-  if(!DAYEND[t])DAYEND[t]={status:'Open',closedAt:null,closedBy:null,total:0,orders:0};
+  if(!DAYEND[t]){
+    if(t<todayStr()){
+      // Ye past date pehle kabhi touch nahi hui thi — isliye ye already
+      // (System Auto 12:00 AM) se closed maani jayegi, "Open" nahi
+      const ords=ORDERS.filter(o=>o.date===t&&o.status!=='Cancelled');
+      DAYEND[t]={status:'Closed',closedAt:null,closedBy:'System (Auto 12:00 AM)',
+        total:ords.reduce((a,o)=>a+o.total,0),orders:ords.length,manualOverride:false};
+    }else{
+      DAYEND[t]={status:'Open',closedAt:null,closedBy:null,total:0,orders:0,manualOverride:false};
+    }
+  }
   return DAYEND[t];
 }
 function checkAutoDayEnd(){
   const t=todayStr();
   Object.keys(DAYEND).forEach(d=>{
-    if(d!==t&&DAYEND[d].status==='Open'&&d<t){
+    // manualOverride waale din ko dobara auto-close mat karo (admin ne jaan-boojh kar reopen kiya hai)
+    if(d!==t&&DAYEND[d].status==='Open'&&d<t&&!DAYEND[d].manualOverride){
       DAYEND[d].status='Closed';DAYEND[d].closedAt=new Date().toISOString();DAYEND[d].closedBy='System (Auto 12:00 AM)';
+      saveDayEndToFirestore(d,DAYEND[d]);
     }
   });
   ensureDayEnd();
@@ -1400,7 +1561,8 @@ function doDayEnd(){
   const t=todayStr();const d=ensureDayEnd();
   const ords=ORDERS.filter(o=>o.date===t&&o.status!=='Cancelled');
   d.status='Closed';d.closedAt=new Date().toISOString();d.closedBy=loggedEmp?loggedEmp.name:(loggedAdmin?ADMIN.name:'Employee');
-  d.total=ords.reduce((a,o)=>a+o.total,0);d.orders=ords.length;
+  d.total=ords.reduce((a,o)=>a+o.total,0);d.orders=ords.length;d.manualOverride=false;
+  saveDayEndToFirestore(t,d);
   toast('🔒 Day End completed for '+t);renderEmp('DayEnd');
 }
 // Jump to a past/future date — requires admin password since normal EOD locks a day after close
@@ -1425,12 +1587,15 @@ function toggleDayEndStatus(dateStr,ctx){
       const ords=ORDERS.filter(o=>o.date===dateStr&&o.status!=='Cancelled');
       d.status='Closed';d.closedAt=new Date().toISOString();
       d.closedBy=(loggedAdmin?ADMIN.name:loggedEmp?loggedEmp.name:'Admin')+' (manual)';
-      d.total=ords.reduce((a,o)=>a+o.total,0);d.orders=ords.length;
+      d.total=ords.reduce((a,o)=>a+o.total,0);d.orders=ords.length;d.manualOverride=false;
       toast('🔒 Day '+dateStr+' closed');
     } else {
       d.status='Open';d.closedAt=null;d.closedBy=null;
+      // Admin ne jaan-boojh kar reopen kiya hai — auto-close isko dobara band nahi karega
+      d.manualOverride=(dateStr<todayStr());
       toast('🔓 Day '+dateStr+' reopened');
     }
+    saveDayEndToFirestore(dateStr,d);
     ctx==='admin'?renderAdmin('Overview'):renderEmp('DayEnd');
   });
 }
@@ -1716,16 +1881,16 @@ function renderAdminHomepage(el){
 }
 function saveBrand(){
   SETTINGS.logoText1=gv('he_logo1')||'STORE';SETTINGS.logoText2=gv('he_logo2')||'NAME';
-  applyBrand();toast('✅ Brand name updated!');
+  applyBrand();saveStoreSettingsToFirestore();toast('✅ Brand name updated!');
 }
 function saveHomepage(){
   SETTINGS.heroTitle=gv('he_title');SETTINGS.heroSub=gv('he_sub');
   SETTINGS.heroBtn1=gv('he_btn1');SETTINGS.heroBtn2=gv('he_btn2');
   SETTINGS.deal1=gv('he_d1');SETTINGS.deal2=gv('he_d2');
   SETTINGS.deal3=gv('he_d3');SETTINGS.deal4=gv('he_d4');
-  applySettings();toast('✅ Homepage updated!');
+  applySettings();saveStoreSettingsToFirestore();toast('✅ Homepage updated!');
 }
-function saveFooter(){SETTINGS.footerCopy=gv('he_footer');applySettings();toast('✅ Footer saved!');}
+function saveFooter(){SETTINGS.footerCopy=gv('he_footer');applySettings();saveStoreSettingsToFirestore();toast('✅ Footer saved!');}
 
 function renderAdminProducts(el){
   populateCatSelect('mp_cat');
@@ -1908,11 +2073,11 @@ function renderAdminLeaves(el){
 }
 function approveLeaveAdmin(lid){
   const l=LEAVES.find(x=>x.id===lid);if(!l)return;
-  l.status='Approved';toast('✅ Leave approved for '+l.emp);renderAdmin('Leaves');
+  l.status='Approved';saveLeaveToFirestore(l);toast('✅ Leave approved for '+l.emp);renderAdmin('Leaves');
 }
 function rejectLeaveAdmin(lid){
   const l=LEAVES.find(x=>x.id===lid);if(!l)return;
-  l.status='Rejected';toast('❌ Leave rejected for '+l.emp);renderAdmin('Leaves');
+  l.status='Rejected';saveLeaveToFirestore(l);toast('❌ Leave rejected for '+l.emp);renderAdmin('Leaves');
 }
 
 function renderAdminOffers(el){
@@ -2046,6 +2211,7 @@ function renderAdminSettings(el){
 
 function saveStoreSettings(){
   SETTINGS.storeName=gv('st_name');SETTINGS.email=gv('st_email');SETTINGS.phone=gv('st_phone');SETTINGS.panNumber=gv('st_pan');
+  saveStoreSettingsToFirestore();
   toast('✅ Store settings saved!');
 }
 function saveAdminCreds(){
@@ -2077,13 +2243,14 @@ function saveTaxSettings(){
   SETTINGS.vat=parseFloat(byId('st_vat').value)||5;
   SETTINGS.freeDelivery=parseFloat(byId('st_fdel').value)||200;
   SETTINGS.stdDelivery=parseFloat(byId('st_sdel').value)||30;
+  saveStoreSettingsToFirestore();
   toast('✅ Tax & Delivery settings saved!');
 }
-function saveWA(){SETTINGS.empWhatsApp=gv('st_wa');toast('✅ WhatsApp number saved!');}
+function saveWA(){SETTINGS.empWhatsApp=gv('st_wa');saveStoreSettingsToFirestore();toast('✅ WhatsApp number saved!');}
 function uploadQR(inp,method){
   const file=inp.files[0];if(!file)return;
   const reader=new FileReader();
-  reader.onload=e=>{SETTINGS.payQR[method]=e.target.result;toast(`✅ ${method} QR uploaded!`);renderAdmin('Settings');};
+  reader.onload=e=>{SETTINGS.payQR[method]=e.target.result;saveStoreSettingsToFirestore();toast(`✅ ${method} QR uploaded!`);renderAdmin('Settings');};
   reader.readAsDataURL(file);
 }
 
@@ -2133,11 +2300,17 @@ function saveProd(){
   const warrantyRaw=gv('mp_warranty');
   if(warrantyRaw==='Custom...'){se('mProdErr','Please enter a custom warranty value');return;}
   const disc=Math.round((1-price/old)*100),rating=parseFloat(gv('mp_rating'))||4.0,img=byId('mp_img').value,emoji=gv('mp_emoji')||'📦',desc=gv('mp_desc'),warranty=warrantyRaw||'1 Year',video=gv('mp_video');
-  if(editProdId){Object.assign(PRODS.find(x=>x.id===editProdId),{name,cat,emoji,img,price,old,stock,discount:disc,rating,desc,warranty,video});toast('✅ Product updated!');}
-  else{PRODS.push({id:nextPid++,name,cat,emoji,img,price,old,stock,discount:disc,rating,reviews:0,desc,warranty,video});toast('✅ Product added!');}
+  if(editProdId){
+    const p=Object.assign(PRODS.find(x=>x.id===editProdId),{name,cat,emoji,img,price,old,stock,discount:disc,rating,desc,warranty,video});
+    saveProdToFirestore(p);toast('✅ Product updated!');
+  }
+  else{
+    const newProd={id:nextPid++,name,cat,emoji,img,price,old,stock,discount:disc,rating,reviews:0,desc,warranty,video};
+    PRODS.push(newProd);saveProdToFirestore(newProd);toast('✅ Product added!');
+  }
   cm('mProd');renderAdmin('Products');buildHomeCatGrid();
 }
-function delProd(pid){if(!confirm('Delete this product?'))return;PRODS.splice(PRODS.findIndex(x=>x.id===pid),1);toast('🗑️ Deleted');renderAdmin('Products');}
+function delProd(pid){if(!confirm('Delete this product?'))return;PRODS.splice(PRODS.findIndex(x=>x.id===pid),1);deleteProdFromFirestore(pid);toast('🗑️ Deleted');renderAdmin('Products');}
 
 // ─── EMPLOYEE CRUD ───
 function updateShiftUI(){
@@ -2225,11 +2398,17 @@ function saveOffer(){
   const now=new Date(),expD=new Date(exp),stD=start?new Date(start):now;
   const status=expD<now?'Expired':stD>now?'Scheduled':'Active';
   const code=gv('of_code').toUpperCase();
-  if(editOfferId){Object.assign(OFFERS.find(x=>x.id===editOfferId),{name,code,disc,cat:gv('of_cat'),start,expiry:exp,status});toast('✅ Offer updated!');}
-  else{OFFERS.push({id:'OF'+String(nextOfid++).padStart(3,'0'),name,code,disc,cat:gv('of_cat'),start,expiry:exp,status,used:0});toast('✅ Offer created!');}
+  if(editOfferId){
+    const o=Object.assign(OFFERS.find(x=>x.id===editOfferId),{name,code,disc,cat:gv('of_cat'),start,expiry:exp,status});
+    saveOfferToFirestore(o);toast('✅ Offer updated!');
+  }
+  else{
+    const newOffer={id:'OF'+String(nextOfid++).padStart(3,'0'),name,code,disc,cat:gv('of_cat'),start,expiry:exp,status,used:0};
+    OFFERS.push(newOffer);saveOfferToFirestore(newOffer);toast('✅ Offer created!');
+  }
   cm('mOffer');renderAdmin('Offers');
 }
-function delOffer(oid){if(!confirm('Delete?'))return;OFFERS=OFFERS.filter(x=>x.id!==oid);toast('🗑️ Deleted');renderAdmin('Offers');}
+function delOffer(oid){if(!confirm('Delete?'))return;OFFERS=OFFERS.filter(x=>x.id!==oid);deleteOfferFromFirestore(oid);toast('🗑️ Deleted');renderAdmin('Offers');}
 
 // ─── CATEGORY CRUD ───
 function openAddCat(){editCatId=null;clearF(['cat_name','cat_emoji','cat_desc']);byId('cat_status').value='Active';byId('cat_img').value='';byId('cat_imgPrev').src='';byId('cat_imgPrev').classList.add('hidden');byId('mCatTitle').textContent='📂 Add Category';om('mCat');}
@@ -2245,10 +2424,15 @@ function saveCat(){
   const name=gv('cat_name'),emoji=gv('cat_emoji'),desc=gv('cat_desc'),status=byId('cat_status').value,img=byId('cat_img').value;
   byId('mCatErr').classList.add('hidden');
   if(!name){se('mCatErr','Category name required');return;}if(!emoji){se('mCatErr','Emoji required');return;}
-  if(editCatId){Object.assign(CATS.find(x=>x.id===editCatId),{name,emoji,desc,status,img});toast('✅ Category updated!');}
+  if(editCatId){
+    const c=Object.assign(CATS.find(x=>x.id===editCatId),{name,emoji,desc,status,img});
+    saveCatToFirestore(c);toast('✅ Category updated!');
+  }
   else{
     if(CATS.find(c=>c.name.toLowerCase()===name.toLowerCase())){se('mCatErr','Category already exists');return;}
-    CATS.push({id:'C'+CATS.length+1,name,emoji,img,desc,status});toast('✅ Category added!');
+    const maxNum=CATS.reduce((max,c)=>{const n=parseInt((c.id||'C0').slice(1))||0;return n>max?n:max;},0);
+    const newCat={id:'C'+(maxNum+1),name,emoji,img,desc,status};
+    CATS.push(newCat);saveCatToFirestore(newCat);toast('✅ Category added!');
   }
   cm('mCat');renderAdmin('Categories');buildCatNav();buildHomeCatGrid();populateCatSelect('mp_cat');populateCatSelect('of_cat');
 }
@@ -2740,13 +2924,14 @@ function submitLeave(){
   if(!from){se('mLeaveErr','Start date required');return;}
   if(!to){se('mLeaveErr','End date required');return;}
   if(new Date(to)<new Date(from)){se('mLeaveErr','End date must be after start date');return;}
-  LEAVES.push({id:'LV'+(LEAVES.length+1)+'-'+Date.now(),empId:loggedEmp.id,emp:loggedEmp.name,type,from,to,reason,status:'Pending',days:daysBetween(from,to)});
+  const newLeave={id:'LV'+(LEAVES.length+1)+'-'+Date.now(),empId:loggedEmp.id,emp:loggedEmp.name,type,from,to,reason,status:'Pending',days:daysBetween(from,to)};
+  LEAVES.push(newLeave);saveLeaveToFirestore(newLeave);
   toast('✅ Leave request submitted to admin!');cm('mLeave');renderEmp('Leave');
 }
 function withdrawLeave(lid){
   const l=LEAVES.find(x=>x.id===lid);if(!l||l.status!=='Pending')return;
   if(!confirm('Withdraw this leave request?'))return;
-  l.status='Withdrawn';toast('↩️ Leave request withdrawn');renderEmp('Leave');
+  l.status='Withdrawn';saveLeaveToFirestore(l);toast('↩️ Leave request withdrawn');renderEmp('Leave');
 }
 
 function renderEmpHelp(el,e){
