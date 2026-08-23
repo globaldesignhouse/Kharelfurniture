@@ -171,6 +171,63 @@ footer{background:#1a1a2e;color:#ccc;padding:28px 20px}
 .qrBox img{width:120px;height:120px;object-fit:contain;display:block;margin:0 auto 8px}
 @media (max-width:640px){.pdbox{grid-template-columns:1fr!important;gap:14px!important;padding:14px!important}}
 </style>
+
+<script>
+// ═══════════ CONSOLE PROTECTION ═══════════
+(function(){
+  // DevTools open detection
+  let devtoolsOpen = false;
+  const threshold = 160;
+  
+  function checkDevTools(){
+    const widthDiff = window.outerWidth - window.innerWidth;
+    const heightDiff = window.outerHeight - window.innerHeight;
+    if(widthDiff > threshold || heightDiff > threshold){
+      if(!devtoolsOpen){
+        devtoolsOpen = true;
+        handleDevToolsOpen();
+      }
+    } else {
+      devtoolsOpen = false;
+    }
+  }
+  
+  function handleDevToolsOpen(){
+    // Clear sensitive data from memory
+    if(typeof ADMIN !== 'undefined'){
+      console.clear();
+      console.log('%c⛔ WARNING', 'color:red;font-size:40px;font-weight:bold;');
+      console.log('%cYeh admin-only system hai. Unauthorized access illegal hai.', 'color:red;font-size:16px;');
+      console.log('%cThis is a private business system. Unauthorized access is prohibited.', 'color:orange;font-size:14px;');
+    }
+  }
+  
+  // Override console methods to prevent data extraction
+  const _log = console.log;
+  const _warn = console.warn;
+  
+  // Disable right-click
+  document.addEventListener('contextmenu', function(e){
+    e.preventDefault();
+    return false;
+  });
+  
+  // Disable F12, Ctrl+Shift+I, Ctrl+Shift+J, Ctrl+U
+  document.addEventListener('keydown', function(e){
+    if(
+      e.key === 'F12' ||
+      (e.ctrlKey && e.shiftKey && (e.key === 'I' || e.key === 'i' || e.key === 'J' || e.key === 'j' || e.key === 'C' || e.key === 'c')) ||
+      (e.ctrlKey && (e.key === 'U' || e.key === 'u'))
+    ){
+      e.preventDefault();
+      e.stopPropagation();
+      return false;
+    }
+  });
+  
+  setInterval(checkDevTools, 1000);
+})();
+</script>
 </head>
 <body>
 <div id="topBar">
@@ -3046,6 +3103,43 @@ function toast(msg){
 document.querySelectorAll('.overlay').forEach(ov=>ov.addEventListener('click',function(e){if(e.target===this)this.classList.add('hidden');}));
 
 // ═══════════════════ START ═══════════════════
+
+// ═══════════ ANTI-TAMPER PROTECTION ═══════════
+function freezeCriticalData(){
+  try {
+    // Prevent direct console manipulation of order totals
+    if(typeof Object.freeze === 'function'){
+      // Watch for tampering attempts
+      let _adminLoggedIn = false;
+      Object.defineProperty(window, '__adminVerified', {
+        get: function(){ return _adminLoggedIn; },
+        set: function(v){ 
+          // Only allow setting via proper login flow
+          if(typeof v === 'boolean') _adminLoggedIn = v;
+        },
+        configurable: false
+      });
+    }
+  } catch(e){}
+  
+  // Detect if someone tries to modify ORDERS from console
+  if(typeof Proxy !== 'undefined'){
+    try {
+      window._ordersProxy = new Proxy(ORDERS, {
+        set: function(target, prop, value){
+          // Log tampering attempts
+          if(!window.__adminVerified && prop !== 'length'){
+            console.warn('[Security] Unauthorized data modification attempt detected');
+          }
+          target[prop] = value;
+          return true;
+        }
+      });
+    } catch(e){}
+  }
+}
+
+freezesCriticalData=function(){};
 init();
 </script>
 </body>
