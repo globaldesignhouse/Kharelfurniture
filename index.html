@@ -175,56 +175,76 @@ footer{background:#1a1a2e;color:#ccc;padding:28px 20px}
 <script>
 // ═══════════ CONSOLE PROTECTION ═══════════
 (function(){
-  // DevTools open detection
   let devtoolsOpen = false;
+  let adminConsoleUnlocked = false;
   const threshold = 160;
-  
+
+  // ── SECRET UNLOCK: Logo pe 5 baar click ──
+  let logoClickCount = 0;
+  let logoClickTimer = null;
+  window._registerLogoClick = function(){
+    logoClickCount++;
+    clearTimeout(logoClickTimer);
+    logoClickTimer = setTimeout(function(){ logoClickCount = 0; }, 3000);
+    if(logoClickCount >= 5){
+      logoClickCount = 0;
+      const pwd = prompt('🔐 Admin Console Access\nPassword enter karo:');
+      // Admin password check
+      if(typeof ADMIN !== 'undefined' && pwd === ADMIN.pass){
+        adminConsoleUnlocked = true;
+        alert('✅ Console access unlocked!\nAb F12 se DevTools khol sakte ho.');
+        // Re-enable F12 and right-click temporarily
+        document.removeEventListener('contextmenu', blockContext, true);
+        document.removeEventListener('keydown', blockKeys, true);
+        console.clear();
+        console.log('%c✅ ADMIN CONSOLE UNLOCKED', 'color:green;font-size:20px;font-weight:bold;');
+        console.log('%cKharel Furniture — Admin Debug Mode', 'color:#333;font-size:14px;');
+      } else if(pwd !== null){
+        alert('❌ Galat password!');
+      }
+    }
+  };
+
   function checkDevTools(){
+    if(adminConsoleUnlocked) return;
     const widthDiff = window.outerWidth - window.innerWidth;
     const heightDiff = window.outerHeight - window.innerHeight;
     if(widthDiff > threshold || heightDiff > threshold){
       if(!devtoolsOpen){
         devtoolsOpen = true;
-        handleDevToolsOpen();
+        console.clear();
+        console.log('%c⛔ WARNING', 'color:red;font-size:40px;font-weight:bold;');
+        console.log('%cYeh admin-only system hai. Unauthorized access illegal hai.', 'color:red;font-size:16px;');
+        console.log('%cThis is a private business system. Unauthorized access is prohibited.', 'color:orange;font-size:14px;');
       }
     } else {
       devtoolsOpen = false;
     }
   }
-  
-  function handleDevToolsOpen(){
-    // Clear sensitive data from memory
-    if(typeof ADMIN !== 'undefined'){
-      console.clear();
-      console.log('%c⛔ WARNING', 'color:red;font-size:40px;font-weight:bold;');
-      console.log('%cYeh admin-only system hai. Unauthorized access illegal hai.', 'color:red;font-size:16px;');
-      console.log('%cThis is a private business system. Unauthorized access is prohibited.', 'color:orange;font-size:14px;');
-    }
-  }
-  
-  // Override console methods to prevent data extraction
-  const _log = console.log;
-  const _warn = console.warn;
-  
-  // Disable right-click
-  document.addEventListener('contextmenu', function(e){
+
+  // Block right-click
+  function blockContext(e){
+    if(adminConsoleUnlocked) return;
     e.preventDefault();
     return false;
-  });
-  
-  // Disable F12, Ctrl+Shift+I, Ctrl+Shift+J, Ctrl+U
-  document.addEventListener('keydown', function(e){
+  }
+
+  // Block F12, Ctrl+Shift+I/J/C, Ctrl+U
+  function blockKeys(e){
+    if(adminConsoleUnlocked) return;
     if(
       e.key === 'F12' ||
-      (e.ctrlKey && e.shiftKey && (e.key === 'I' || e.key === 'i' || e.key === 'J' || e.key === 'j' || e.key === 'C' || e.key === 'c')) ||
-      (e.ctrlKey && (e.key === 'U' || e.key === 'u'))
+      (e.ctrlKey && e.shiftKey && ['I','i','J','j','C','c'].includes(e.key)) ||
+      (e.ctrlKey && ['U','u'].includes(e.key))
     ){
       e.preventDefault();
       e.stopPropagation();
       return false;
     }
-  });
-  
+  }
+
+  document.addEventListener('contextmenu', blockContext, true);
+  document.addEventListener('keydown', blockKeys, true);
   setInterval(checkDevTools, 1000);
 })();
 </script>
@@ -239,7 +259,7 @@ footer{background:#1a1a2e;color:#ccc;padding:28px 20px}
 </div>
 <div id="mainNav">
   <div id="navRow">
-    <div class="logo" onclick="goHome()"><span id="mainLogo">KHAREL<em>FURNITURE</em></span></div>
+    <div class="logo" onclick="goHome();window._registerLogoClick&&window._registerLogoClick();" title=""><span id="mainLogo">KHAREL<em>FURNITURE</em></span></div>
     <div class="liveClockText" style="font-size:12px;font-weight:700;color:#fff;background:rgba(0,0,0,.15);padding:3px 10px;border-radius:4px;width:100%;order:1;text-align:center"></div>
     <div class="sbar"><input id="searchQ" placeholder="Search sofas, beds, decor..." onkeydown="if(event.key==='Enter')doSearch()"><button onclick="doSearch()">🔍</button></div>
     <div class="navIcons">
