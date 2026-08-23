@@ -1031,16 +1031,28 @@ function init(){
   setInterval(checkAutoDayEnd,60000);
   updateLiveClock();
   setInterval(updateLiveClock,1000);
-  listenOrdersRealtime();
-  listenAdminSettingsRealtime();
-  listenEmpsRealtime();
-  listenDayEndRealtime();
-  listenProdsRealtime();
-  listenOffersRealtime();
-  listenCatsRealtime();
-  listenCustsRealtime();
-  listenLeavesRealtime();
-  listenStoreSettingsRealtime();
+
+  function startListeners(){
+    listenOrdersRealtime();
+    listenAdminSettingsRealtime();
+    listenEmpsRealtime();
+    listenDayEndRealtime();
+    listenProdsRealtime();
+    listenOffersRealtime();
+    listenCatsRealtime();
+    listenCustsRealtime();
+    listenLeavesRealtime();
+    listenStoreSettingsRealtime();
+  }
+
+  // Anonymous auth pehle karo — phir Firebase listeners shuru karo
+  if(typeof auth !== 'undefined'){
+    auth.signInAnonymously()
+      .then(()=>{ console.log('[Kharel] Anonymous auth OK'); startListeners(); })
+      .catch(err=>{ console.error('[Kharel] Auth failed, running offline',err); startListeners(); });
+  } else {
+    startListeners();
+  }
 }
 function updateLiveClock(){
   const now=new Date();
