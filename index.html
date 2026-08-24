@@ -97,7 +97,8 @@ input,select,textarea{font-family:Arial,sans-serif;font-size:13px}
 .stotal{display:flex;justify-content:space-between;font-weight:700;font-size:15px;border-top:1px solid #eee;padding-top:9px;margin-top:5px}
 .cobtn{width:100%;background:#c62828;color:#fff;border:none;padding:12px;border-radius:6px;font-size:15px;font-weight:700;margin-top:11px}
 .overlay{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:500;display:flex;align-items:center;justify-content:center;padding:16px}
-.modal{background:#fff;border-radius:12px;padding:24px;max-width:480px;width:100%;position:relative;max-height:92vh;overflow-y:auto}
+.modal{background:#fff;border-radius:12px;padding:24px;max-width:480px;width:100%;position:relative;max-height:92vh;overflow-y:auto;box-shadow:0 8px 40px rgba(0,0,0,.18)}
+.mbox{background:#fff;border-radius:12px;padding:24px;width:100%;position:relative;max-height:92vh;overflow-y:auto;box-shadow:0 8px 40px rgba(0,0,0,.18);border:1px solid #e0e0e0}
 .modal h3{font-size:17px;font-weight:700;margin-bottom:16px;color:#1a1a2e}
 .mclose{position:absolute;top:12px;right:14px;background:none;border:none;font-size:22px;color:#999;cursor:pointer}
 .mfield{margin-bottom:11px}
@@ -290,11 +291,28 @@ footer{background:#1a1a2e;color:#ccc;padding:28px 20px}
     <div class="hbtns">
       <button onclick="filterCat('all')" style="background:#ff6f00;color:#fff" id="heroBtn1">Shop Now</button>
       <button onclick="showPg('cart')" style="background:rgba(255,255,255,.2);color:#fff;border:1px solid rgba(255,255,255,.5)" id="heroBtn2">View Cart</button>
+      <button onclick="openTrackOrder()" style="background:rgba(255,255,255,.15);color:#fff;border:1px solid rgba(255,255,255,.4)" >📦 Track Order</button>
     </div>
     <div class="hbar">
       <div id="hf1" onclick="footerInfo('shipping')" style="cursor:pointer"><span>🚚</span>Free Delivery</div><div id="hf2" onclick="footerInfo('assembly')" style="cursor:pointer"><span>🔧</span>Free Assembly</div>
       <div id="hf3" onclick="footerInfo('collect')" style="cursor:pointer"><span>🏪</span>Click &amp; Collect</div><div id="hf4" onclick="footerInfo('returns')" style="cursor:pointer"><span>↩️</span>Easy Returns</div><div id="hf5" onclick="footerInfo('warranty')" style="cursor:pointer"><span>🛡️</span>1-Yr Warranty</div>
     </div>
+  </div>
+
+  <!-- FLASH SALE BANNER -->
+  <div class="flashBanner" id="flashBanner" style="display:none">
+    <div>
+      <div class="ftitle">⚡ FLASH SALE</div>
+      <div style="font-size:12px;opacity:.9" id="flashDealName">Limited time offer!</div>
+    </div>
+    <div class="flashTimer">
+      <div class="ftblock"><span id="ftH">00</span><small>HRS</small></div>
+      <div style="font-size:20px;font-weight:800">:</div>
+      <div class="ftblock"><span id="ftM">00</span><small>MIN</small></div>
+      <div style="font-size:20px;font-weight:800">:</div>
+      <div class="ftblock"><span id="ftS">00</span><small>SEC</small></div>
+    </div>
+    <button onclick="filterCat('all')" style="background:#fff;color:#c62828;border:none;padding:8px 16px;border-radius:20px;font-weight:700;cursor:pointer;font-size:13px">Shop Now →</button>
   </div>
   <div class="dealStrip" id="dealStripEl"><strong>🔥 HOT DEALS</strong><span id="ds1">Sofas from Rs. 8,999</span><span>•</span><span id="ds2">Beds up to 40% off</span><span>•</span><span id="ds3">Kids 30% off</span><span>•</span><span id="ds4">Free delivery on furniture</span></div>
   <div class="sec" style="background:#fff;border-bottom:1px solid #eee">
@@ -313,6 +331,12 @@ footer{background:#1a1a2e;color:#ccc;padding:28px 20px}
       </select>
     </div>
     <div id="pgrid"></div>
+  </div>
+
+  <!-- RECENTLY VIEWED -->
+  <div class="rvSection" id="rvSection" style="display:none">
+    <div class="sectitle" style="margin-bottom:10px">🕐 Recently Viewed</div>
+    <div class="rvGrid" id="rvGrid"></div>
   </div>
   <footer>
     <div class="fgrid">
@@ -424,8 +448,11 @@ footer{background:#1a1a2e;color:#ccc;padding:28px 20px}
         <div class="smitem" onclick="aTab('Customers')">👥 Customers</div>
         <div class="smitem" onclick="aTab('Employees')">👷 Employees</div>
         <div class="smitem" onclick="aTab('Leaves')">📝 Leave Requests</div>
+        <div class="smitem" onclick="aTab('FlashSale')">⚡ Flash Sale</div>
         <div class="smitem" onclick="aTab('Offers')">🏷️ Offers</div>
+        <div class="smitem" onclick="aTab('Coupons')">🎟️ Coupons</div>
         <div class="smitem" onclick="aTab('Categories')">📂 Categories</div>
+        <div class="smitem" onclick="aTab('Sellers')">🏪 Sellers</div>
         <div class="smitem" onclick="aTab('Settings')">⚙️ Settings</div>
       </div>
     </div>
@@ -493,6 +520,7 @@ footer{background:#1a1a2e;color:#ccc;padding:28px 20px}
           <option value="Advance Payment">Advance Payment</option>
           <option value="Split Payment">Split Payment</option>
           <option value="Due Payment">Due Payment</option>
+          <option value="Installment Plan">📅 Installment Plan (EMI)</option>
         </select>
       </div>
     </div>
@@ -519,6 +547,32 @@ footer{background:#1a1a2e;color:#ccc;padding:28px 20px}
         <div><label>Amount 2 (NPR)</label><input id="coSplit2" type="number" placeholder="e.g. 5000"></div>
         <div><label>Method 2</label><select id="coSplitM2"><option>Cash</option><option>Card</option><option>eSewa</option><option>Khalti</option></select></div>
       </div>
+    </div>
+    <div id="installmentWrap" class="hidden" style="background:#e8f5e9;border-radius:8px;padding:14px;margin-bottom:12px">
+      <div style="font-size:13px;font-weight:700;color:#2e7d32;margin-bottom:10px">📅 Choose Installment Plan</div>
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px">
+        <div onclick="selectInstPlan(3)" id="inst3" class="instPlanCard" style="border:2px solid #4caf50;border-radius:8px;padding:10px;text-align:center;cursor:pointer;background:#fff">
+          <div style="font-size:16px;font-weight:800;color:#2e7d32">3</div>
+          <div style="font-size:10px;color:#666">Months</div>
+          <div id="inst3amt" style="font-size:11px;font-weight:700;color:#c62828;margin-top:4px"></div>
+        </div>
+        <div onclick="selectInstPlan(6)" id="inst6" class="instPlanCard" style="border:2px solid #ddd;border-radius:8px;padding:10px;text-align:center;cursor:pointer;background:#fff">
+          <div style="font-size:16px;font-weight:800;color:#333">6</div>
+          <div style="font-size:10px;color:#666">Months</div>
+          <div id="inst6amt" style="font-size:11px;font-weight:700;color:#c62828;margin-top:4px"></div>
+        </div>
+        <div onclick="selectInstPlan(12)" id="inst12" class="instPlanCard" style="border:2px solid #ddd;border-radius:8px;padding:10px;text-align:center;cursor:pointer;background:#fff">
+          <div style="font-size:16px;font-weight:800;color:#333">12</div>
+          <div style="font-size:10px;color:#666">Months</div>
+          <div id="inst12amt" style="font-size:11px;font-weight:700;color:#c62828;margin-top:4px"></div>
+        </div>
+      </div>
+      <div style="font-size:11px;color:#555">
+        <div>✅ 3 months: No extra charge</div>
+        <div>✅ 6 months: 5% service fee</div>
+        <div>✅ 12 months: 10% service fee</div>
+      </div>
+      <input type="hidden" id="selectedInstPlan" value="3">
     </div>
     <div class="mfield"><label>Delivery Address *</label><textarea id="coAddr" placeholder="Street, Area, City"></textarea></div>
     <div id="coTotal" style="background:#f9f9f9;border-radius:6px;padding:10px;margin-bottom:12px;font-size:13px"></div>
@@ -812,7 +866,7 @@ let CATS=[
 ];
 
 let PRODS=[
-  {id:1,name:'Luxe Corner Sofa Set',price:87450,old:122450,cat:'Living',discount:29,emoji:'🛋️',img:'',rating:4.5,reviews:128,stock:8,desc:'Premium corner sofa with high-density foam cushions.',warranty:'1 Year',video:''},
+  {id:1,name:'Luxe Corner Sofa Set',price:87450,old:122450,cat:'Living',discount:29,emoji:'🛋️',img:'',rating:4.5,reviews:128,stock:8,desc:'Premium corner sofa with high-density foam cushions.',warranty:'1 Year',video:'',sellerId:'admin',sellerName:'Kharel Furniture'},
   {id:2,name:'King Platform Bed Frame',price:66450,old:97950,cat:'Bedroom',discount:32,emoji:'🛏️',img:'',rating:4.7,reviews:84,stock:5,desc:'Modern king-size platform bed with solid wood slats.',warranty:'1 Year',video:''},
   {id:3,name:'6-Seater Dining Table',price:34950,old:52450,cat:'Kitchen',discount:33,emoji:'🍽️',img:'',rating:4.3,reviews:56,stock:12,desc:'Elegant dining table for 6. Tempered glass top.',warranty:'1 Year',video:''},
   {id:4,name:'Modular Wardrobe 4-Door',price:45450,old:66450,cat:'Bedroom',discount:32,emoji:'🚪',img:'',rating:4.6,reviews:93,stock:7,desc:'Customizable modular wardrobe with 4 doors.',warranty:'1 Year',video:''},
@@ -827,6 +881,13 @@ let PRODS=[
 ];
 
 let ORDERS=[];
+
+// ══════════════════════════════════
+// SELLERS SYSTEM
+// ══════════════════════════════════
+let SELLERS = JSON.parse(localStorage.getItem('kf_sellers')||'[]');
+let loggedSeller = null; // currently logged in seller
+
 
 // ═══════════ FIRESTORE REAL-TIME SYNC (ORDERS) ═══════════
 // Naya order Firestore me save karta hai (checkout ke baad)
@@ -987,6 +1048,7 @@ function listenProdsRealtime(){
     });
     if(loggedAdmin&&curATab==='Products')renderAdmin('Products');
     renderProds();
+    renderRecentlyViewed();
   },err=>console.error('Firestore products listen error:',err));
 }
 
@@ -1097,6 +1159,585 @@ let nextPid=21,nextOid=1,nextOfid=5;
 let curATab='Overview',curETab='Orders';
 
 // ═══════════ INIT ═══════════
+
+// ═══════════════════════════════════════════════
+// COUPONS FIREBASE SYNC
+// ═══════════════════════════════════════════════
+function saveCouponsToFirestore(){
+  if(typeof db==='undefined') return;
+  db.collection('settings').doc('coupons').set({ data: JSON.stringify(COUPONS) })
+    .catch(err=>console.error('Coupon save error:',err));
+}
+function listenCouponsRealtime(){
+  if(typeof db==='undefined') return;
+  db.collection('settings').doc('coupons').onSnapshot(doc=>{
+    if(doc.exists && doc.data().data){
+      try{
+        COUPONS = JSON.parse(doc.data().data);
+        localStorage.setItem('kf_coupons', JSON.stringify(COUPONS));
+        if(typeof renderAdminCoupons==='function' && loggedAdmin && curATab==='Coupons') renderAdmin('Coupons');
+      }catch(e){}
+    }
+  });
+}
+
+// ═══════════════════════════════════════════════
+// FEATURE: FLASH SALE
+// ═══════════════════════════════════════════════
+let flashInterval = null;
+function startFlashSale(endTime, dealName){
+  const banner = document.getElementById('flashBanner');
+  const nameEl = document.getElementById('flashDealName');
+  if(nameEl) nameEl.textContent = dealName || 'Limited time offer!';
+  if(banner) banner.style.display = 'flex';
+  clearInterval(flashInterval);
+  flashInterval = setInterval(function(){
+    const now = Date.now();
+    const diff = endTime - now;
+    if(diff <= 0){
+      clearInterval(flashInterval);
+      if(banner) banner.style.display = 'none';
+      return;
+    }
+    const h = Math.floor(diff/3600000);
+    const m = Math.floor((diff%3600000)/60000);
+    const s = Math.floor((diff%60000)/1000);
+    const fh=document.getElementById('ftH'),fm=document.getElementById('ftM'),fs=document.getElementById('ftS');
+    if(fh) fh.textContent = String(h).padStart(2,'0');
+    if(fm) fm.textContent = String(m).padStart(2,'0');
+    if(fs) fs.textContent = String(s).padStart(2,'0');
+  }, 1000);
+}
+// Flash sale — load from settings or auto-start
+(function(){
+  const saved = JSON.parse(localStorage.getItem('kf_flashsale') || 'null');
+  if(saved && saved.end > Date.now()){
+    setTimeout(function(){ startFlashSale(saved.end, saved.name); }, 500);
+  }
+})();
+
+// ═══════════════════════════════════════════════
+// FEATURE: RECENTLY VIEWED
+// ═══════════════════════════════════════════════
+let recentlyViewed = JSON.parse(localStorage.getItem('kf_rv') || '[]');
+function addRecentlyViewed(pid){
+  recentlyViewed = recentlyViewed.filter(id => id !== pid);
+  recentlyViewed.unshift(pid);
+  if(recentlyViewed.length > 8) recentlyViewed = recentlyViewed.slice(0,8);
+  localStorage.setItem('kf_rv', JSON.stringify(recentlyViewed));
+  renderRecentlyViewed();
+}
+function renderRecentlyViewed(){
+  const sec = document.getElementById('rvSection');
+  const grid = document.getElementById('rvGrid');
+  if(!sec || !grid) return;
+  const items = recentlyViewed.map(id => PRODS.find(p=>p.id===id)).filter(Boolean);
+  if(!items.length){ sec.style.display='none'; return; }
+  sec.style.display = 'block';
+  grid.innerHTML = items.map(p=>`
+    <div class="rvCard" onclick="openDetail(${p.id})">
+      <div style="font-size:32px">${p.emoji}</div>
+      <div class="rvName">${p.name}</div>
+      <div class="rvPrice">${SETTINGS.currencySymbol} ${p.price.toLocaleString()}</div>
+    </div>
+  `).join('');
+}
+
+// ═══════════════════════════════════════════════
+// FEATURE: COUPON CODES
+// ═══════════════════════════════════════════════
+// Dynamic coupons — managed by admin
+let COUPONS = JSON.parse(localStorage.getItem('kf_coupons') || 'null') || [
+  { code:'KHAREL10', type:'pct', value:10, desc:'10% off on all items', active:true },
+  { code:'KHAREL20', type:'pct', value:20, desc:'20% off on all items', active:true },
+  { code:'SAVE500',  type:'flat', value:500, desc:'Rs. 500 flat off', active:true },
+  { code:'NEWUSER',  type:'pct', value:15, desc:'15% off for new customers', active:true },
+  { code:'FURNITURE5', type:'pct', value:5, desc:'5% off on furniture', active:true },
+];
+let appliedCoupon = null;
+function saveCoupons(){ localStorage.setItem('kf_coupons', JSON.stringify(COUPONS)); saveCouponsToFirestore(); }
+
+function applyCoupon(){
+  const code = (document.getElementById('couponInp')||{}).value?.trim().toUpperCase();
+  const msg = document.getElementById('couponMsg');
+  if(!code){ if(msg) msg.innerHTML='<span style="color:#c62828">Please enter a coupon code.</span>'; return; }
+  const c = COUPONS.find(x=>x.code===code && x.active);
+  if(!c){ if(msg) msg.innerHTML='<span style="color:#c62828">❌ Invalid or expired coupon code.</span>'; return; }
+  appliedCoupon = { ...c };
+  if(msg) msg.innerHTML='<span style="color:#2e7d32">✅ Coupon applied! '+c.desc+'</span>';
+  renderCart();
+}
+function removeCoupon(){
+  appliedCoupon = null;
+  const inp = document.getElementById('couponInp');
+  const msg = document.getElementById('couponMsg');
+  if(inp) inp.value='';
+  if(msg) msg.textContent='';
+  renderCart();
+}
+function getCouponDiscount(subtotal){
+  if(!appliedCoupon) return 0;
+  if(appliedCoupon.type==='pct') return Math.round(subtotal * appliedCoupon.value / 100);
+  if(appliedCoupon.type==='flat') return Math.min(appliedCoupon.value, subtotal);
+  return 0;
+}
+
+// ═══════════════════════════════════════════════
+// FEATURE: COMPARE PRODUCTS
+// ═══════════════════════════════════════════════
+let compareList = [];
+function toggleCompare(pid){
+  const idx = compareList.indexOf(pid);
+  if(idx > -1){ compareList.splice(idx,1); }
+  else {
+    if(compareList.length >= 3){ toast('⚠️ Max 3 products can be compared!'); return; }
+    compareList.push(pid);
+  }
+  renderCompareBar();
+}
+function renderCompareBar(){
+  const bar = document.getElementById('cmpBar');
+  const items = document.getElementById('cmpItems');
+  if(!bar||!items) return;
+  if(!compareList.length){ bar.classList.remove('show'); return; }
+  bar.classList.add('show');
+  items.innerHTML = compareList.map(id=>{
+    const p=PRODS.find(x=>x.id===id);
+    return p?`<div class="cmpItem">${p.emoji} ${p.name} <span onclick="toggleCompare(${id})" style="cursor:pointer;font-weight:700">✕</span></div>`:'';
+  }).join('');
+}
+function clearCompare(){ compareList=[]; renderCompareBar(); }
+function openCompare(){
+  if(compareList.length < 2){ toast('⚠️ Select at least 2 products to compare!'); return; }
+  const prods = compareList.map(id=>PRODS.find(p=>p.id===id)).filter(Boolean);
+  const attrs = ['Price','Category','Discount','Rating','Reviews','Stock','Warranty'];
+  const getVal = (p,a) => {
+    if(a==='Price') return SETTINGS.currencySymbol+' '+p.price.toLocaleString();
+    if(a==='Category') return p.cat;
+    if(a==='Discount') return p.discount+'%';
+    if(a==='Rating') return '⭐ '+p.rating;
+    if(a==='Reviews') return p.reviews+' reviews';
+    if(a==='Stock') return p.stock+' units';
+    if(a==='Warranty') return p.warranty||'N/A';
+    return '-';
+  };
+  const tbl = document.getElementById('compareTable');
+  tbl.innerHTML = `<table style="width:100%;border-collapse:collapse;font-size:13px">
+    <thead><tr style="background:#f5f5f5">
+      <th style="padding:10px;border:1px solid #eee;text-align:left">Feature</th>
+      ${prods.map(p=>`<th style="padding:10px;border:1px solid #eee;text-align:center">${p.emoji} ${p.name}</th>`).join('')}
+    </tr></thead>
+    <tbody>
+      ${attrs.map(a=>`<tr>
+        <td style="padding:10px;border:1px solid #eee;font-weight:600;background:#fafafa">${a}</td>
+        ${prods.map(p=>`<td style="padding:10px;border:1px solid #eee;text-align:center">${getVal(p,a)}</td>`).join('')}
+      </tr>`).join('')}
+      <tr>
+        <td style="padding:10px;border:1px solid #eee;font-weight:600;background:#fafafa">Action</td>
+        ${prods.map(p=>`<td style="padding:10px;border:1px solid #eee;text-align:center"><button onclick="addCart(${p.id});cm('mCompare')" class="btn red" style="padding:6px 12px;font-size:12px">Add to Cart</button></td>`).join('')}
+      </tr>
+    </tbody>
+  </table>`;
+  document.getElementById('mCompare').classList.remove('hidden');
+}
+
+// ═══════════════════════════════════════════════
+// FEATURE: CHAT SUPPORT
+// ═══════════════════════════════════════════════
+// ══════════════════════════════════════════════
+// AI CHAT + SELLER CONNECT SYSTEM
+// ══════════════════════════════════════════════
+let aiChatHistory = [];
+let currentSellerChat = null;
+let sellerMessages = JSON.parse(localStorage.getItem('kf_seller_msgs')||'{}');
+
+function toggleChat(){
+  const box = document.getElementById('chatBox');
+  if(!box) return;
+  const isOpen = box.classList.contains('open');
+  box.classList.toggle('open');
+  if(!isOpen){
+    switchChatTab('ai');
+    renderSellerList();
+  }
+}
+
+function switchChatTab(tab){
+  ['ai','seller','human'].forEach(t=>{
+    const tabEl = document.getElementById('chatTab'+t.charAt(0).toUpperCase()+t.slice(1));
+    const btnEl = document.getElementById('tab'+t.charAt(0).toUpperCase()+t.slice(1));
+    if(tabEl) tabEl.style.display = t===tab?'flex':'none';
+    if(btnEl){
+      btnEl.style.background = t===tab?'rgba(255,255,255,.2)':'transparent';
+      btnEl.style.color = t===tab?'#fff':'rgba(255,255,255,.7)';
+      btnEl.style.fontWeight = t===tab?'700':'400';
+    }
+  });
+  if(tab==='seller') renderSellerList();
+}
+
+function quickAI(msg){
+  document.getElementById('aiInput').value = msg;
+  sendAIMessage();
+}
+
+function addAIMsg(text, type){
+  const msgs = document.getElementById('aiMessages');
+  if(!msgs) return;
+  const div = document.createElement('div');
+  div.className = 'aiMsg '+type;
+  div.textContent = text;
+  msgs.appendChild(div);
+  msgs.scrollTop = msgs.scrollHeight;
+  return div;
+}
+
+async function sendAIMessage(){
+  const inp = document.getElementById('aiInput');
+  if(!inp) return;
+  const msg = inp.value.trim();
+  if(!msg) return;
+  inp.value = '';
+
+  addAIMsg(msg, 'user');
+  aiChatHistory.push({ role:'user', content: msg });
+
+  // Show typing indicator
+  const typingEl = addAIMsg('typing...', 'typing');
+
+  try {
+    // Build store context
+    const storeInfo = `You are a helpful customer support AI for "${SETTINGS.storeName||'Kharel Furniture'}", a furniture store in Nepal.
+Store phone: ${SETTINGS.phone||'N/A'}
+Store email: ${SETTINGS.email||'N/A'}
+Currency: ${SETTINGS.currencySymbol||'Rs.'}
+Free delivery over: ${SETTINGS.currencySymbol} ${SETTINGS.freeDelivery||5000}
+Standard delivery: ${SETTINGS.currencySymbol} ${SETTINGS.stdDelivery||200}
+Return policy: ${SETTINGS.returnDays||7} days
+VAT: ${SETTINGS.vat||13}%
+Available categories: ${[...new Set(PRODS.map(p=>p.cat))].join(', ')}
+Total products: ${PRODS.length}
+Current offers: ${OFFERS&&OFFERS.length?OFFERS.map(o=>o.title).join(', '):'None'}
+
+Answer customer questions helpfully and concisely. If asked about specific orders, ask for their Order ID. Keep replies under 100 words. Reply in the same language the customer uses (Nepali or English).`;
+
+    const response = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: 'claude-sonnet-4-6',
+        max_tokens: 300,
+        system: storeInfo,
+        messages: aiChatHistory.slice(-10)
+      })
+    });
+
+    const data = await response.json();
+    typingEl.remove();
+
+    if(data.content && data.content[0]){
+      const reply = data.content[0].text;
+      addAIMsg(reply, 'bot');
+      aiChatHistory.push({ role:'assistant', content: reply });
+
+      // If user asks about order tracking, show track button
+      if(msg.toLowerCase().includes('track') || msg.toLowerCase().includes('order')){
+        const msgs = document.getElementById('aiMessages');
+        const btn = document.createElement('button');
+        btn.className = 'chatOpt';
+        btn.style.fontSize = '11px';
+        btn.style.padding = '5px 10px';
+        btn.textContent = '📦 Track Order';
+        btn.onclick = ()=>{ toggleChat(); openTrackOrder(); };
+        msgs.appendChild(btn);
+        msgs.scrollTop = msgs.scrollHeight;
+      }
+    } else {
+      addAIMsg('Sorry, I could not process your request. Please try again or contact us on WhatsApp.', 'bot');
+    }
+  } catch(err) {
+    typingEl.remove();
+    // Fallback to rule-based response
+    const fallback = getAIFallback(msg);
+    addAIMsg(fallback, 'bot');
+    aiChatHistory.push({ role:'assistant', content: fallback });
+  }
+}
+
+function getAIFallback(msg){
+  const m = msg.toLowerCase();
+  if(m.includes('track')||m.includes('order')) return 'To track your order, click the "📦 Track Order" button in the navigation bar and enter your Order ID (e.g. ORD-1).';
+  if(m.includes('return')||m.includes('refund')) return 'We offer easy returns within '+( SETTINGS.returnDays||7)+' days of delivery. Please contact us on WhatsApp for return requests.';
+  if(m.includes('deliver')||m.includes('shipping')) return 'Free delivery on orders over '+SETTINGS.currencySymbol+' '+(SETTINGS.freeDelivery||5000)+'! Standard delivery is '+SETTINGS.currencySymbol+' '+(SETTINGS.stdDelivery||200)+'.';
+  if(m.includes('price')||m.includes('cost')||m.includes('cheap')) return 'Browse our products page to see all prices. We have furniture for every budget! Use coupon codes for extra discounts.';
+  if(m.includes('warranty')) return 'All our products come with manufacturer warranty. Check individual product pages for warranty details.';
+  if(m.includes('payment')||m.includes('pay')) return 'We accept Cash on Delivery, eSewa, Khalti, Credit/Debit Cards, and Installment Plans (3/6/12 months EMI).';
+  if(m.includes('hello')||m.includes('hi')||m.includes('namaskar')||m.includes('namaste')) return 'Namaste! 🙏 Welcome to '+SETTINGS.storeName+'! How can I help you today?';
+  if(m.includes('contact')||m.includes('phone')||m.includes('call')) return 'You can reach us at: '+SETTINGS.phone+' or email: '+SETTINGS.email+'. We are available 9 AM - 6 PM.';
+  return 'Thank you for your question! For detailed help, please contact us on WhatsApp at '+(SETTINGS.phone||'our support number')+' or use the 👤 Agent tab.';
+}
+
+// ══════════════════════════════════════════════
+// SELLER CONNECT SYSTEM
+// ══════════════════════════════════════════════
+function renderSellerList(){
+  const el = document.getElementById('sellerList');
+  if(!el) return;
+  const activeSellers = SELLERS.filter(s=>s.status==='Approved');
+  // Always add store admin as support
+  const allSellers = [
+    { id:'admin', name:'Kharel Furniture', desc:'Official Store Support', phone: SETTINGS.phone||'' },
+    ...activeSellers
+  ];
+  el.innerHTML = allSellers.map(s=>`
+    <button class="sellerCard" onclick="startSellerChat('${s.id}','${s.name.replace(/'/g,"\'")}','${(s.phone||'').replace(/'/g,"\'")}')">
+      <div style="display:flex;align-items:center;gap:10px">
+        <div style="width:36px;height:36px;border-radius:50%;background:#1a237e;color:#fff;display:flex;align-items:center;justify-content:center;font-size:16px;flex-shrink:0">
+          ${s.id==='admin'?'🏪':'👤'}
+        </div>
+        <div style="text-align:left">
+          <div style="font-size:13px;font-weight:700;color:#333">${s.name}</div>
+          <div style="font-size:11px;color:#666">${s.desc||'Seller · Click to chat'}</div>
+          <div style="font-size:10px;color:#25d366;margin-top:2px">🟢 Available</div>
+        </div>
+      </div>
+    </button>
+  `).join('');
+}
+
+function startSellerChat(sellerId, sellerName, sellerPhone){
+  currentSellerChat = { id: sellerId, name: sellerName, phone: sellerPhone };
+  if(!sellerMessages[sellerId]) sellerMessages[sellerId] = [];
+
+  const area = document.getElementById('sellerChatArea');
+  const inputArea = document.getElementById('sellerChatInput');
+  if(inputArea) inputArea.style.display = 'flex';
+
+  // Show chat history
+  renderSellerChatHistory(sellerId, sellerName);
+}
+
+function renderSellerChatHistory(sellerId, sellerName){
+  const area = document.getElementById('sellerChatArea');
+  if(!area) return;
+  const msgs = sellerMessages[sellerId] || [];
+  area.innerHTML = `
+    <div style="display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid #eee;background:#f8f9ff;cursor:pointer" onclick="renderSellerList();document.getElementById('sellerChatInput').style.display='none'">
+      <span style="color:#1a237e">←</span>
+      <div style="width:28px;height:28px;border-radius:50%;background:#1a237e;color:#fff;display:flex;align-items:center;justify-content:center;font-size:13px">🏪</div>
+      <div>
+        <div style="font-size:13px;font-weight:700">${sellerName}</div>
+        <div style="font-size:10px;color:#25d366">🟢 Online</div>
+      </div>
+      <button onclick="event.stopPropagation();whatsappSeller('${sellerId}')" style="margin-left:auto;background:#25d366;color:#fff;border:none;padding:4px 8px;border-radius:12px;font-size:10px;cursor:pointer">💬 WA</button>
+    </div>
+    <div id="sellerMsgs" style="padding:10px;display:flex;flex-direction:column;gap:6px;min-height:180px;max-height:220px;overflow-y:auto">
+      ${msgs.length===0?'<div style="text-align:center;color:#999;font-size:12px;margin-top:20px">Send a message to start the conversation</div>':
+        msgs.map(m=>`<div class="aiMsg ${m.from==='customer'?'user':'bot'}" style="font-size:12px">${m.text}<br><span style="font-size:9px;opacity:.6">${m.time}</span></div>`).join('')
+      }
+    </div>
+  `;
+  const msgsEl = document.getElementById('sellerMsgs');
+  if(msgsEl) msgsEl.scrollTop = msgsEl.scrollHeight;
+}
+
+function sendSellerMsg(){
+  if(!currentSellerChat) return;
+  const inp = document.getElementById('sellerMsgInp');
+  if(!inp||!inp.value.trim()) return;
+  const msg = inp.value.trim();
+  inp.value = '';
+
+  const sellerId = currentSellerChat.id;
+  if(!sellerMessages[sellerId]) sellerMessages[sellerId] = [];
+  const time = new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
+  sellerMessages[sellerId].push({ from:'customer', text:msg, time });
+  localStorage.setItem('kf_seller_msgs', JSON.stringify(sellerMessages));
+
+  // Save to Firebase so seller can see
+  if(typeof db!=='undefined'){
+    db.collection('seller_chats').doc(sellerId).set({ messages: JSON.stringify(sellerMessages[sellerId]), updatedAt: Date.now() })
+      .catch(e=>{});
+  }
+
+  renderSellerChatHistory(sellerId, currentSellerChat.name);
+
+  // Auto AI reply from seller after 1.5 seconds
+  setTimeout(()=>{
+    getSellerAutoReply(msg, sellerId);
+  }, 1500);
+}
+
+async function getSellerAutoReply(customerMsg, sellerId){
+  const seller = sellerId==='admin' ? {name:'Kharel Furniture Support'} : SELLERS.find(s=>s.id===sellerId);
+  if(!seller) return;
+
+  // Try AI reply
+  try{
+    const response = await fetch('https://api.anthropic.com/v1/messages', {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({
+        model:'claude-sonnet-4-6',
+        max_tokens:150,
+        system:`You are ${seller.name}, a seller on ${SETTINGS.storeName||'Kharel Furniture'} platform in Nepal. Reply to customer messages naturally and helpfully as a furniture seller. Keep replies short (under 50 words). Be friendly and professional.`,
+        messages:[{role:'user', content: customerMsg}]
+      })
+    });
+    const data = await response.json();
+    if(data.content&&data.content[0]){
+      const reply = data.content[0].text;
+      addSellerReply(sellerId, reply);
+      return;
+    }
+  }catch(e){}
+
+  // Fallback reply
+  const fallbacks = [
+    'Thank you for your message! I will get back to you shortly. 🙏',
+    'Hi! Thanks for reaching out. Let me check and get back to you.',
+    'Namaste! I received your message. Will respond within a few minutes.',
+    'Thank you! For urgent queries, please WhatsApp us directly.'
+  ];
+  addSellerReply(sellerId, fallbacks[Math.floor(Math.random()*fallbacks.length)]);
+}
+
+function addSellerReply(sellerId, text){
+  if(!sellerMessages[sellerId]) sellerMessages[sellerId]=[];
+  const time = new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+  sellerMessages[sellerId].push({from:'seller', text, time});
+  localStorage.setItem('kf_seller_msgs', JSON.stringify(sellerMessages));
+  renderSellerChatHistory(sellerId, currentSellerChat?currentSellerChat.name:'Seller');
+}
+
+function whatsappSeller(sellerId){
+  if(sellerId==='admin'){
+    openWhatsApp();
+    return;
+  }
+  const s = SELLERS.find(x=>x.id===sellerId);
+  if(s&&s.phone){
+    window.open('https://wa.me/977'+(s.phone.replace(/\D/g,'')), '_blank');
+  } else {
+    openWhatsApp();
+  }
+}
+
+function callUs(){
+  const phone = (SETTINGS.phone||'').replace(/\D/g,'');
+  if(phone) window.location.href = 'tel:+977'+phone;
+  else toast('📞 Phone: '+SETTINGS.phone);
+}
+
+function chatOption(type){
+  switchChatTab('ai');
+  let msg = '';
+  if(type==='order') msg='How do I track my order?';
+  else if(type==='product') msg='Tell me about your products';
+  else if(type==='return') msg='What is your return policy?';
+  else if(type==='whatsapp'){ openWhatsApp(); return; }
+  if(msg){ document.getElementById('aiInput').value=msg; sendAIMessage(); }
+}
+
+
+// ═══════════════════════════════════════════════
+// FEATURE: ORDER TRACKING
+// ═══════════════════════════════════════════════
+function openTrackOrder(){
+  const el = document.getElementById('mTrack');
+  if(el){ el.classList.remove('hidden'); }
+  const res = document.getElementById('trackResult');
+  const inp = document.getElementById('trackInp');
+  if(res) res.innerHTML='';
+  if(inp) inp.value='';
+}
+function doTrackOrder(){
+  const id = document.getElementById('trackInp').value.trim().toUpperCase();
+  const res = document.getElementById('trackResult');
+  if(!id){ res.innerHTML='<div style="color:#c62828;font-size:13px;padding:10px;background:#fdecea;border-radius:8px">⚠️ Please enter your Order ID.</div>'; return; }
+  // Also try with ORD- prefix if user just typed number
+  const searchId = id.startsWith('ORD-') ? id : 'ORD-'+id;
+  const o = ORDERS.find(x=>x.id===id||x.id===searchId);
+  if(!o){ res.innerHTML='<div style="color:#c62828;font-size:13px;padding:10px;background:#fdecea;border-radius:8px">❌ Order not found. Please check your Order ID (e.g. ORD-1).</div>'; return; }
+  const steps = ['Pending','Processing','Packed','Shipped','Out for Delivery','Delivered'];
+  const cur = steps.indexOf(o.status);
+  const icons = ['🕐','⚙️','📦','🚚','🛵','✅'];
+  res.innerHTML = `
+    <div style="background:#f5f5f5;border-radius:8px;padding:14px;margin-bottom:14px">
+      <div style="font-size:13px;font-weight:700;margin-bottom:4px">${o.id} — ${o.customer}</div>
+      <div style="font-size:12px;color:#666">Date: ${o.date} | Pay: ${o.pay} | Total: ${SETTINGS.currencySymbol} ${o.total.toLocaleString()}</div>
+    </div>
+    <div class="trackSteps">
+      ${steps.map((s,i)=>`
+        <div class="tStep">
+          <div class="tDot ${i<cur?'done':i===cur?'active':''}">${icons[i]}</div>
+          <div class="tLabel ${i<cur?'done':i===cur?'active':''}">${s}</div>
+        </div>
+      `).join('')}
+    </div>
+    <div style="text-align:center;margin-top:10px;font-size:13px;font-weight:600;color:${o.status==='Delivered'?'#2e7d32':'#ff6f00'}">
+      Current Status: ${o.status}
+    </div>
+  `;
+}
+
+// ═══════════════════════════════════════════════
+// FEATURE: PRODUCT REVIEWS
+// ═══════════════════════════════════════════════
+let reviewProdId = null;
+let reviewStar = 5;
+let productReviews = JSON.parse(localStorage.getItem('kf_reviews') || '{}');
+
+function openReview(pid){
+  reviewProdId = pid;
+  reviewStar = 5;
+  const p = PRODS.find(x=>x.id===pid);
+  document.getElementById('reviewProdName').textContent = p ? p.name : '';
+  document.getElementById('reviewName').value='';
+  document.getElementById('reviewText').value='';
+  setReviewStar(5);
+  document.getElementById('mReview').classList.remove('hidden');
+}
+function setReviewStar(n){
+  reviewStar = n;
+  document.querySelectorAll('#starInp span').forEach((el,i)=>{
+    el.classList.toggle('active', i<n);
+  });
+}
+function submitReview(){
+  const name = document.getElementById('reviewName').value.trim();
+  const text = document.getElementById('reviewText').value.trim();
+  if(!name||!text){ toast('⚠️ Please fill in your name and review!'); return; }
+  if(!productReviews[reviewProdId]) productReviews[reviewProdId]=[];
+  productReviews[reviewProdId].unshift({ name, text, stars:reviewStar, date: new Date().toLocaleDateString() });
+  localStorage.setItem('kf_reviews', JSON.stringify(productReviews));
+  // Sync reviews to Firebase
+  if(typeof db!=='undefined'){
+    db.collection('settings').doc('reviews').set({ data: JSON.stringify(productReviews) })
+      .catch(err=>console.error('Review save error:',err));
+  }
+  // Update product rating
+  const p = PRODS.find(x=>x.id===reviewProdId);
+  if(p){
+    const revs = productReviews[reviewProdId];
+    p.rating = Math.round((revs.reduce((s,r)=>s+r.stars,0)/revs.length)*10)/10;
+    p.reviews = (p.reviews||0)+1;
+  }
+  document.getElementById('mReview').classList.add('hidden');
+  toast('✅ Review submitted! Thank you.');
+  if(typeof openDetail==='function') openDetail(reviewProdId);
+}
+function renderReviews(pid){
+  const revs = productReviews[pid]||[];
+  if(!revs.length) return '<div style="color:#999;font-size:13px;padding:8px 0">No reviews yet. Be the first to review!</div>';
+  return revs.slice(0,5).map(r=>`
+    <div class="reviewBox">
+      <div class="reviewMeta">${'★'.repeat(r.stars)}${'☆'.repeat(5-r.stars)} &nbsp;·&nbsp; <strong>${r.name}</strong> &nbsp;·&nbsp; ${r.date}</div>
+      <div class="reviewText">${r.text}</div>
+    </div>
+  `).join('');
+}
+
 function init(){
   applySettings();
   applyBrand();
@@ -1120,6 +1761,22 @@ function init(){
     listenCustsRealtime();
     listenLeavesRealtime();
     listenStoreSettingsRealtime();
+    listenCouponsRealtime();
+    // Listen flash sale from Firebase
+    if(typeof db!=='undefined'){
+      db.collection('settings').doc('flashsale').onSnapshot(doc=>{
+        if(doc.exists){
+          const d = doc.data();
+          if(d.end > Date.now()){
+            localStorage.setItem('kf_flashsale', JSON.stringify(d));
+            startFlashSale(d.end, d.name);
+          }
+        } else {
+          const banner = document.getElementById('flashBanner');
+          if(banner) banner.style.display='none';
+        }
+      });
+    }
   }
 
   // Anonymous auth pehle karo — phir Firebase listeners shuru karo
@@ -1225,7 +1882,7 @@ function renderProds(){
       <button class="wbtn" id="wb${p.id}" onclick="event.stopPropagation();toggleWish(${p.id})">${wish.has(p.id)?'❤️':'🤍'}</button>
     </div>
     <div class="pbody">
-      <div class="pcat">${p.cat}</div>
+      <div class="pcat">${p.cat}${p.sellerName&&p.sellerName!=='Kharel Furniture'?` · <span style='color:#1a237e;cursor:pointer' onclick='event.stopPropagation();setSellerFilter("${p.sellerId}","${p.sellerName}")' title='Filter by this seller'>🏪 ${p.sellerName}</span>`:''}</div>
       <div class="pname" onclick="openDetail(${p.id})">${p.name}</div>
       <div class="pstars">${stars(p.rating)} <span>(${p.reviews})</span></div>
       <div class="pprices"><span class="pprice">${SETTINGS.currencySymbol} ${p.price.toLocaleString()}</span><span class="pold">${SETTINGS.currencySymbol} ${p.old.toLocaleString()}</span></div>
@@ -1234,6 +1891,10 @@ function renderProds(){
         <button class="badd" onclick="addCart(${p.id})">Add to Cart</button>
         <button class="bbuy" onclick="buyNow(${p.id})">Buy</button>
       </div>
+      <div style="display:flex;gap:6px;padding:0 12px 10px;flex-wrap:wrap">
+        <button onclick="event.stopPropagation();toggleCompare(${p.id})" style="flex:1;padding:5px;border:1px solid #c5cae9;background:#e8eaf6;color:#3949ab;border-radius:5px;font-size:11px;cursor:pointer">⚖️ Compare</button>
+        <button onclick="event.stopPropagation();openReview(${p.id})" style="flex:1;padding:5px;border:1px solid #ffe0b2;background:#fff3e0;color:#e65100;border-radius:5px;font-size:11px;cursor:pointer">⭐ Review</button>
+      </div>
     </div>
   </div>`).join('');
 }
@@ -1241,9 +1902,10 @@ function renderProds(){
 let dqty=1;
 function openDetail(pid){
   const p=PRODS.find(x=>x.id===pid); if(!p)return; dqty=1;
+  addRecentlyViewed(pid);
   byId('pdbox').innerHTML=`
     <div>
-      <div style="background:linear-gradient(135deg,#fff8f0,#ffe0b2);border-radius:10px;min-height:340px;display:flex;align-items:center;justify-content:center;position:relative;overflow:hidden">
+      <div class="zoomWrap" style="background:linear-gradient(135deg,#fff8f0,#ffe0b2);border-radius:10px;min-height:340px;display:flex;align-items:center;justify-content:center;position:relative;overflow:hidden">
         ${p.img?`<img src="${p.img}" style="width:100%;height:340px;object-fit:cover;border-radius:10px">`:`<span style="font-size:130px">${p.emoji}</span>`}
       </div>
     </div>
@@ -1269,7 +1931,15 @@ function openDetail(pid){
         <button onclick="addCartD(${p.id},true)" class="btn orange" style="padding:11px 20px;font-size:14px">⚡ Buy Now</button>
         <button onclick="toggleWish(${p.id})" id="dwb${p.id}" style="padding:11px 14px;border:1px solid #ddd;background:#fff;border-radius:5px;font-size:16px;cursor:pointer">${wish.has(p.id)?'❤️':'🤍'}</button>
       </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px">
+        <button onclick="toggleCompare(${p.id})" style="padding:8px 12px;border:1px solid #1a237e;background:#e8eaf6;color:#1a237e;border-radius:5px;font-size:12px;cursor:pointer;font-weight:600">⚖️ Compare</button>
+        <button onclick="openReview(${p.id})" style="padding:8px 12px;border:1px solid #ff6f00;background:#fff3e0;color:#ff6f00;border-radius:5px;font-size:12px;cursor:pointer;font-weight:600">⭐ Write Review</button>
+      </div>
       <div style="border-top:1px solid #eee;padding-top:12px;font-size:13px;color:#555;line-height:1.6"><strong>Description:</strong><br>${p.desc||'No description available.'}</div>
+      <div style="border-top:1px solid #eee;padding-top:14px;margin-top:14px">
+        <div style="font-size:14px;font-weight:700;margin-bottom:10px">⭐ Customer Reviews</div>
+        <div id="reviewsArea">${renderReviews(p.id)}</div>
+      </div>
       ${p.video?`<div style="margin-top:14px"><strong style="font-size:13px">📹 Product Video</strong><div style="margin-top:8px">${videoEmbed(p.video)}</div></div>`:''}
     </div>`;
   const rel=PRODS.filter(x=>x.cat===p.cat&&x.id!==p.id).slice(0,4);
@@ -1327,11 +1997,27 @@ function renderCart(){
       <button class="xbtn" onclick="chQ(${pid},-${qty})">×</button>
     </div>`;}).join('');
   const ship=sub>=SETTINGS.freeDelivery?0:SETTINGS.stdDelivery,vat=Math.round(sub*SETTINGS.vat/100);
+  const couponDisc = getCouponDiscount(sub);
+  const grandTotal = Math.max(0, sub + ship + vat - couponDisc);
   cs.innerHTML=`<div class="csummary">
+    <div class="couponBox">
+      <div style="flex:1">
+        <div style="font-size:12px;font-weight:700;color:#ff6f00;margin-bottom:6px">🎟️ Have a Coupon?</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <input type="text" class="couponInp" id="couponInp" placeholder="Enter coupon code" value="${appliedCoupon?appliedCoupon.code:''}" oninput="this.value=this.value.toUpperCase()">
+          ${appliedCoupon
+            ? `<button onclick="removeCoupon()" style="background:#c62828;color:#fff;border:none;padding:9px 12px;border-radius:6px;cursor:pointer;font-size:13px">Remove</button>`
+            : `<button onclick="applyCoupon()" style="background:#ff6f00;color:#fff;border:none;padding:9px 14px;border-radius:6px;cursor:pointer;font-size:13px;font-weight:700">Apply</button>`
+          }
+        </div>
+        <div class="couponMsg" id="couponMsg">${appliedCoupon?'<span style="color:#2e7d32">✅ '+appliedCoupon.desc+'</span>':''}</div>
+      </div>
+    </div>
     <div class="srow"><span>Subtotal</span><span>${SETTINGS.currencySymbol} ${sub.toLocaleString()}</span></div>
     <div class="srow"><span>Delivery</span><span style="color:${ship?'inherit':'#2e7d32'}">${ship?SETTINGS.currencySymbol+' '+ship:'FREE ✅'}</span></div>
     <div class="srow"><span>VAT (${SETTINGS.vat}%)</span><span>${SETTINGS.currencySymbol} ${vat.toLocaleString()}</span></div>
-    <div class="stotal"><span>Total</span><span style="color:#c62828">${SETTINGS.currencySymbol} ${(sub+ship+vat).toLocaleString()}</span></div>
+    ${couponDisc>0?`<div class="srow" style="color:#2e7d32"><span>🎟️ Coupon Discount</span><span>- ${SETTINGS.currencySymbol} ${couponDisc.toLocaleString()}</span></div>`:''}
+    <div class="stotal"><span>Total</span><span style="color:#c62828">${SETTINGS.currencySymbol} ${grandTotal.toLocaleString()}</span></div>
     <button class="cobtn" onclick="openCheckout()">Proceed to Checkout →</button>
     <div style="text-align:center;margin-top:9px;font-size:11px;color:#aaa">🔒 Secure · Free Returns · Warranty</div>
   </div>`;
@@ -1367,6 +2053,7 @@ function showPayDetails(){
   byId('payDetails').classList.add('hidden');
   byId('advancePayWrap').classList.add('hidden');
   byId('splitPayWrap').classList.add('hidden');
+  byId('installmentWrap').classList.add('hidden');
   const qrMap={eSewa:SETTINGS.payQR.eSewa,Khalti:SETTINGS.payQR.Khalti,NepalPay:SETTINGS.payQR.NepalPay,'Bank QR':SETTINGS.payQR.BankQR};
   if(qrMap[pay]){
     byId('qrImgWrap').innerHTML=qrMap[pay]?`<img src="${qrMap[pay]}" style="width:120px;height:120px;object-fit:contain;border-radius:8px">`:`<div style="width:120px;height:120px;background:#eee;border-radius:8px;display:flex;align-items:center;justify-content:center;margin:auto;font-size:11px;color:#999">QR not set</div>`;
@@ -1394,10 +2081,19 @@ function placeOrder(){
   const ship=sub>=SETTINGS.freeDelivery?0:SETTINGS.stdDelivery,vat=Math.round(sub*SETTINGS.vat/100);
   const pay=gv('coPay'),oid='ORD-'+nextOid++;
   const advAmt=pay==='Advance Payment'?parseFloat(byId('coAdvAmt').value||0):0;
+  const couponDisc = getCouponDiscount(sub);
+  const instMonths = pay==='Installment Plan' ? (parseInt(byId('selectedInstPlan').value)||3) : 0;
+  const instFee = instMonths ? Math.round((sub+ship+vat)*INST_FEES[instMonths]) : 0;
+  const finalTotal = Math.max(0, sub+ship+vat-couponDisc+instFee);
+  const installments = instMonths ? getInstallmentSchedule(finalTotal, instMonths) : null;
   const newOrder={id:oid,customer:name,email,phone:gv('coPhone'),
     items:ent.map(([pid,qty])=>({pid:parseInt(pid),qty})),
-    total:sub+ship+vat,subAmt:sub,shipAmt:ship,vatAmt:vat,status:'Pending',payStatus:advAmt>0?'Advance Paid':'Pending',
-    date:localDateStr(),address:addr,pay,note:'',cancelReq:null,advAmt};
+    total:finalTotal,subAmt:sub,shipAmt:ship,vatAmt:vat,
+    couponCode:appliedCoupon?appliedCoupon.code:'',couponDisc,
+    status:'Pending',
+    payStatus:instMonths?'Installment (0/'+instMonths+' paid)':advAmt>0?'Advance Paid':'Pending',
+    date:localDateStr(),address:addr,pay,note:'',cancelReq:null,advAmt,
+    installments, instMonths: instMonths||0};
   ORDERS.unshift(newOrder);
   saveOrderToFirestore(newOrder);
   const ex=CUSTS.find(c=>c.email===email);
@@ -1406,6 +2102,487 @@ function placeOrder(){
   cart={};updBadges();cm('mCheckout');
   lastOrderId=oid;
   byId('confId').textContent=oid;showPg('confirm');
+}
+
+
+// ══════════════════════════════════
+// INSTALLMENT PAYMENT SYSTEM
+// ══════════════════════════════════
+let selectedInstPlan = 3;
+const INST_FEES = {3:0, 6:0.05, 12:0.10};
+
+function selectInstPlan(months){
+  selectedInstPlan = months;
+  document.getElementById('selectedInstPlan').value = months;
+  [3,6,12].forEach(m=>{
+    const el = document.getElementById('inst'+m);
+    if(el) el.style.border = m===months ? '2px solid #4caf50' : '2px solid #ddd';
+  });
+  updateInstallmentAmounts();
+}
+
+function updateInstallmentAmounts(){
+  const ent = Object.entries(cart).filter(([,q])=>q>0);
+  let sub = 0;
+  ent.forEach(([pid,qty])=>{ const p=PRODS.find(x=>x.id==pid); if(p) sub+=p.price*qty; });
+  const ship = sub>=SETTINGS.freeDelivery?0:SETTINGS.stdDelivery;
+  const vat = Math.round(sub*SETTINGS.vat/100);
+  const couponDisc = getCouponDiscount(sub);
+  const total = Math.max(0, sub+ship+vat-couponDisc);
+  [3,6,12].forEach(m=>{
+    const fee = Math.round(total * INST_FEES[m]);
+    const grandTotal = total + fee;
+    const monthly = Math.ceil(grandTotal/m);
+    const el = document.getElementById('inst'+m+'amt');
+    if(el) el.textContent = 'Rs.'+monthly.toLocaleString()+'/mo';
+  });
+}
+
+function getInstallmentSchedule(total, months){
+  const fee = Math.round(total * INST_FEES[months]);
+  const grandTotal = total + fee;
+  const monthly = Math.ceil(grandTotal/months);
+  const schedule = [];
+  const today = new Date();
+  for(let i=0;i<months;i++){
+    const due = new Date(today);
+    due.setMonth(due.getMonth()+i+1);
+    schedule.push({
+      installment: i+1,
+      amount: i===months-1 ? grandTotal-(monthly*(months-1)) : monthly,
+      dueDate: due.toLocaleDateString('en-NP'),
+      paid: false
+    });
+  }
+  return schedule;
+}
+
+// Admin: Pay one installment
+function markInstallmentPaid(orderId, instIdx){
+  const o = ORDERS.find(x=>x.id===orderId);
+  if(!o||!o.installments) return;
+  o.installments[instIdx].paid = true;
+  const allPaid = o.installments.every(i=>i.paid);
+  if(allPaid){ o.payStatus='Paid in Full'; }
+  else { const paidCount = o.installments.filter(i=>i.paid).length;
+    o.payStatus = 'Installment ('+paidCount+'/'+o.installments.length+' paid)'; }
+  saveOrderToFirestore(o);
+  toast('✅ Installment '+( instIdx+1)+' marked as paid!');
+  renderAdmin('Orders');
+}
+
+
+// ══════════════════════════════════════════════════
+// SELLERS SYSTEM - FULL IMPLEMENTATION
+// ══════════════════════════════════════════════════
+
+function saveSellers(){
+  localStorage.setItem('kf_sellers', JSON.stringify(SELLERS));
+  if(typeof db!=='undefined'){
+    db.collection('settings').doc('sellers').set({ data: JSON.stringify(SELLERS) })
+      .catch(e=>console.error('Sellers save error:',e));
+  }
+}
+
+
+
+function listenFlashSaleRealtime(){
+  if(typeof db==='undefined') return;
+  db.collection('settings').doc('flashsale').onSnapshot(function(doc){
+    if(doc.exists){
+      var d = doc.data();
+      if(d && d.end > Date.now()){
+        localStorage.setItem('kf_flashsale', JSON.stringify(d));
+        startFlashSale(d.end, d.name);
+      } else {
+        localStorage.removeItem('kf_flashsale');
+        clearInterval(flashInterval);
+        var banner = document.getElementById('flashBanner');
+        if(banner) banner.style.display='none';
+      }
+    }
+  });
+}
+
+function markMsgRead(id){
+  var m = contactMessages.find(function(x){return x.id===id;});
+  if(m) m.read=true;
+  localStorage.setItem('kf_contacts', JSON.stringify(contactMessages));
+  if(typeof db!=='undefined'){
+    db.collection('settings').doc('contact_messages').set({ data: JSON.stringify(contactMessages) });
+  }
+  renderAdmin('Overview');
+}
+
+function listenReviewsRealtime(){
+  if(typeof db==='undefined') return;
+  db.collection('settings').doc('reviews').onSnapshot(doc=>{
+    if(doc.exists && doc.data() && doc.data().data){
+      try{
+        productReviews = JSON.parse(doc.data().data);
+        localStorage.setItem('kf_reviews', JSON.stringify(productReviews));
+      }catch(e){}
+    }
+  });
+}
+
+function listenSellersRealtime(){
+  if(typeof db==='undefined') return;
+  db.collection('settings').doc('sellers').onSnapshot(doc=>{
+    if(doc.exists && doc.data().data){
+      try{
+        SELLERS = JSON.parse(doc.data().data);
+        localStorage.setItem('kf_sellers', JSON.stringify(SELLERS));
+        if(loggedAdmin && curATab==='Sellers') renderAdmin('Sellers');
+      }catch(e){}
+    }
+  });
+}
+
+function showSellerLogin(){
+  const html = `
+    <div style="position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.5);z-index:9999;display:flex;align-items:center;justify-content:center" id="sellerLoginOverlay">
+      <div style="background:#fff;border-radius:14px;padding:24px;width:340px;max-width:95vw;box-shadow:0 8px 32px rgba(0,0,0,.2)">
+        <div style="font-size:16px;font-weight:800;margin-bottom:16px;color:#1a237e">🏪 Seller Portal</div>
+        <div id="sellerLoginForm">
+          <input class="inpf" id="slEmail" type="email" placeholder="Seller Email" style="margin-bottom:8px">
+          <input class="inpf" id="slPass" type="password" placeholder="Password" style="margin-bottom:8px">
+          <div id="slErr" style="color:#c62828;font-size:12px;margin-bottom:8px;display:none"></div>
+          <button onclick="doSellerLogin()" class="btn red" style="width:100%;padding:10px;margin-bottom:8px">Login as Seller</button>
+          <button onclick="showSellerRegForm()" style="background:none;border:1px solid #1a237e;color:#1a237e;width:100%;padding:10px;border-radius:6px;cursor:pointer;font-size:13px">Register as New Seller</button>
+          <button onclick="document.getElementById('sellerLoginOverlay').remove()" style="background:none;border:none;color:#aaa;font-size:12px;margin-top:8px;width:100%;cursor:pointer">Cancel</button>
+        </div>
+        <div id="sellerRegForm" style="display:none">
+          <input class="inpf" id="srName" placeholder="Store Name *" style="margin-bottom:8px">
+          <input class="inpf" id="srEmail" type="email" placeholder="Email *" style="margin-bottom:8px">
+          <input class="inpf" id="srPhone" placeholder="Phone Number" style="margin-bottom:8px">
+          <input class="inpf" id="srPass" type="password" placeholder="Password *" style="margin-bottom:8px">
+          <input class="inpf" id="srDesc" placeholder="Store description (optional)" style="margin-bottom:12px">
+          <div id="srErr" style="color:#c62828;font-size:12px;margin-bottom:8px;display:none"></div>
+          <button onclick="doSellerRegister()" class="btn red" style="width:100%;padding:10px;margin-bottom:8px">Register & Apply</button>
+          <button onclick="showSellerLoginForm()" style="background:none;border:none;color:#aaa;font-size:12px;width:100%;cursor:pointer">Back to Login</button>
+        </div>
+      </div>
+    </div>`;
+  document.body.insertAdjacentHTML('beforeend', html);
+}
+
+function showSellerRegForm(){
+  document.getElementById('sellerLoginForm').style.display='none';
+  document.getElementById('sellerRegForm').style.display='block';
+}
+function showSellerLoginForm(){
+  document.getElementById('sellerLoginForm').style.display='block';
+  document.getElementById('sellerRegForm').style.display='none';
+}
+
+function doSellerLogin(){
+  const email = document.getElementById('slEmail').value.trim().toLowerCase();
+  const pass = document.getElementById('slPass').value;
+  const err = document.getElementById('slErr');
+  const s = SELLERS.find(x=>x.email===email && x.password===pass);
+  if(!s){ err.style.display='block'; err.textContent='❌ Invalid email or password.'; return; }
+  if(s.status==='Pending'){ err.style.display='block'; err.textContent='⏳ Your application is pending admin approval.'; return; }
+  if(s.status==='Rejected'){ err.style.display='block'; err.textContent='❌ Your seller application was rejected.'; return; }
+  loggedSeller = s;
+  document.getElementById('sellerLoginOverlay').remove();
+  renderSellerDashboard();
+}
+
+function doSellerRegister(){
+  const name = document.getElementById('srName').value.trim();
+  const email = document.getElementById('srEmail').value.trim().toLowerCase();
+  const phone = document.getElementById('srPhone').value.trim();
+  const pass = document.getElementById('srPass').value;
+  const desc = document.getElementById('srDesc').value.trim();
+  const err = document.getElementById('srErr');
+  if(!name||!email||!pass){ err.style.display='block'; err.textContent='⚠️ Name, email and password required!'; return; }
+  if(SELLERS.find(x=>x.email===email)){ err.style.display='block'; err.textContent='⚠️ This email is already registered!'; return; }
+  const newSeller = {
+    id: 'SEL-'+Date.now(),
+    name, email, phone, password: pass, desc,
+    status: 'Pending',
+    commission: 10,
+    joinDate: new Date().toLocaleDateString(),
+    totalSales: 0, totalEarnings: 0
+  };
+  SELLERS.push(newSeller);
+  saveSellers();
+  document.getElementById('sellerLoginOverlay').remove();
+  toast('✅ Application submitted! Admin will review and approve your account.');
+}
+
+
+function viewInstallments(orderId){
+  const o = ORDERS.find(x=>x.id===orderId);
+  if(!o||!o.installments) return;
+  const html = `<div style="position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.5);z-index:9999;display:flex;align-items:center;justify-content:center" id="instViewOverlay">
+    <div style="background:#fff;border-radius:14px;padding:24px;width:400px;max-width:95vw;max-height:80vh;overflow-y:auto">
+      <div style="font-size:15px;font-weight:800;margin-bottom:4px">📅 Installment Plan</div>
+      <div style="font-size:12px;color:#666;margin-bottom:16px">${o.id} · ${o.customer} · ${o.instMonths} months EMI</div>
+      <table style="width:100%;border-collapse:collapse;font-size:13px">
+        <thead><tr style="background:#f5f5f5">
+          <th style="padding:8px;border:1px solid #eee">#</th>
+          <th style="padding:8px;border:1px solid #eee">Due Date</th>
+          <th style="padding:8px;border:1px solid #eee">Amount</th>
+          <th style="padding:8px;border:1px solid #eee">Status</th>
+          <th style="padding:8px;border:1px solid #eee">Action</th>
+        </tr></thead>
+        <tbody>
+          ${o.installments.map((inst,i)=>`<tr style="background:${inst.paid?'#f1f8e9':'#fff'}">
+            <td style="padding:8px;border:1px solid #eee;text-align:center;font-weight:700">${inst.installment}</td>
+            <td style="padding:8px;border:1px solid #eee">${inst.dueDate}</td>
+            <td style="padding:8px;border:1px solid #eee;font-weight:700">${SETTINGS.currencySymbol} ${inst.amount.toLocaleString()}</td>
+            <td style="padding:8px;border:1px solid #eee;text-align:center">
+              <span style="padding:3px 8px;border-radius:10px;font-size:11px;font-weight:700;background:${inst.paid?'#e8f5e9':'#fdecea'};color:${inst.paid?'#2e7d32':'#c62828'}">
+                ${inst.paid?'✅ Paid':'⏳ Pending'}
+              </span>
+            </td>
+            <td style="padding:8px;border:1px solid #eee;text-align:center">
+              ${!inst.paid?`<button onclick="markInstallmentPaid('${orderId}',${i});document.getElementById('instViewOverlay').remove()" style="background:#2e7d32;color:#fff;border:none;padding:4px 8px;border-radius:4px;cursor:pointer;font-size:11px">Mark Paid</button>`:'✔'}
+            </td>
+          </tr>`).join('')}
+        </tbody>
+      </table>
+      <button onclick="document.getElementById('instViewOverlay').remove()" class="btn red" style="margin-top:14px;width:100%">Close</button>
+    </div>
+  </div>`;
+  document.body.insertAdjacentHTML('beforeend', html);
+}
+
+function renderSellerDashboard(){
+  const s = loggedSeller;
+  if(!s) return;
+  const myProds = PRODS.filter(p=>p.sellerId===s.id);
+  const myOrders = ORDERS.filter(o=>Array.isArray(o.items)&&o.items.some(i=>{ const p=PRODS.find(x=>x.id===i.pid||x.id===parseInt(i.pid)); return p&&p.sellerId===s.id; }));
+  const myRevenue = myOrders.filter(o=>o.status!=='Cancelled').reduce((sum,o)=>{
+    const itemTotal = (o.items||[]).filter(i=>{ const p=PRODS.find(x=>x.id===i.pid||x.id===parseInt(i.pid)); return p&&p.sellerId===s.id; })
+      .reduce((s2,i)=>{ const p=PRODS.find(x=>x.id===i.pid||x.id===parseInt(i.pid)); return s2+(p?p.price*i.qty:0); },0);
+    return sum + itemTotal;
+  },0);
+  const myEarnings = Math.round(myRevenue * (1 - (s.commission||10)/100));
+
+  showPg('account');
+  byId('acctContent').innerHTML=`
+    <div style="background:linear-gradient(135deg,#1a237e,#283593);color:#fff;border-radius:12px;padding:20px;margin-bottom:16px">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
+        <div>
+          <div style="font-size:18px;font-weight:800">🏪 ${s.name}</div>
+          <div style="font-size:12px;opacity:.8">Seller Dashboard · Commission: ${s.commission}%</div>
+        </div>
+        <button onclick="loggedSeller=null;renderAcct();" style="background:rgba(255,255,255,.2);color:#fff;border:none;padding:8px 14px;border-radius:6px;cursor:pointer;font-size:12px">Logout</button>
+      </div>
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:12px;margin-bottom:16px">
+      <div class="scard" style="border-left-color:#c62828"><div class="slabel">My Products</div><div class="sval">${myProds.length}</div></div>
+      <div class="scard" style="border-left-color:#ff6f00"><div class="slabel">My Orders</div><div class="sval">${myOrders.length}</div></div>
+      <div class="scard" style="border-left-color:#2e7d32"><div class="slabel">Revenue</div><div class="sval" style="font-size:14px">${SETTINGS.currencySymbol} ${myRevenue.toLocaleString()}</div></div>
+      <div class="scard" style="border-left-color:#1565c0"><div class="slabel">Earnings</div><div class="sval" style="font-size:14px;color:#2e7d32">${SETTINGS.currencySymbol} ${myEarnings.toLocaleString()}</div></div>
+    </div>
+
+    <div class="panel" style="margin-bottom:14px">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+        <div style="font-size:14px;font-weight:700">📦 My Products</div>
+        <button onclick="openAddSellerProd()" class="btn red" style="padding:7px 14px;font-size:12px">+ Add Product</button>
+      </div>
+      ${myProds.length>0?`<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px">
+        <button onclick="sellerFilterCat('all')" id="sellerCatAll" style="padding:4px 10px;border-radius:12px;border:1px solid #c62828;background:#c62828;color:#fff;cursor:pointer;font-size:11px">All</button>
+        ${[...new Set(myProds.map(p=>p.cat))].map(cat=>`<button onclick="sellerFilterCat('${cat}')" class="sellerCatBtn" data-cat="${cat}" style="padding:4px 10px;border-radius:12px;border:1px solid #ddd;background:#fff;color:#333;cursor:pointer;font-size:11px">${cat}</button>`).join('')}
+      </div>`:''}
+      ${myProds.length===0?'<div style="color:#999;font-size:13px">No products yet. Add your first product!</div>':
+        '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px" id="sellerProdsGrid">'+
+        myProds.map(p=>`<div class="pcard sellerProdCard" data-cat="${p.cat}">
+          <div class="pimg" style="height:80px">${prodImgEl(p,80)}<span class="dbadge">-${p.discount}%</span></div>
+          <div class="pbody">
+            <div class="pname" style="font-size:12px">${p.name}</div>
+            <div class="pprice">${SETTINGS.currencySymbol} ${p.price.toLocaleString()}</div>
+            <div style="font-size:11px;color:${p.stock<3?'#c62828':'#2e7d32'}">Stock: ${p.stock}</div>
+            <div class="pbtns" style="padding:6px 8px">
+              <button onclick="editSellerProd(${p.id})" style="flex:1;background:#1a237e;color:#fff;border:none;padding:5px;border-radius:4px;cursor:pointer;font-size:11px">Edit</button>
+              <button onclick="deleteSellerProd(${p.id})" style="flex:1;background:#c62828;color:#fff;border:none;padding:5px;border-radius:4px;cursor:pointer;font-size:11px">Delete</button>
+            </div>
+          </div>
+        </div>`).join('')+'</div>'
+      }
+    </div>
+
+    <div class="panel">
+      <div style="font-size:14px;font-weight:700;margin-bottom:10px">📋 Recent Orders</div>
+      ${myOrders.length===0?'<div style="color:#999;font-size:13px">No orders yet.</div>':
+        '<table style="width:100%;border-collapse:collapse;font-size:12px">'+
+        '<thead><tr style="background:#f5f5f5"><th style="padding:8px;border:1px solid #eee;text-align:left">Order</th><th style="padding:8px;border:1px solid #eee">Customer</th><th style="padding:8px;border:1px solid #eee">Status</th><th style="padding:8px;border:1px solid #eee">My Items</th></tr></thead><tbody>'+
+        myOrders.slice(0,10).map(o=>{
+          const myItems = o.items.filter(i=>{ const p=PRODS.find(x=>x.id===i.pid); return p&&p.sellerId===s.id; });
+          const myTotal = myItems.reduce((sum,i)=>{ const p=PRODS.find(x=>x.id===i.pid); return sum+(p?p.price*i.qty:0); },0);
+          return `<tr><td style="padding:8px;border:1px solid #eee;font-weight:700;color:#c62828">${o.id}</td><td style="padding:8px;border:1px solid #eee">${o.customer}</td><td style="padding:8px;border:1px solid #eee">${o.status}</td><td style="padding:8px;border:1px solid #eee">${SETTINGS.currencySymbol} ${myTotal.toLocaleString()}</td></tr>`;
+        }).join('')+'</tbody></table>'
+      }
+    </div>
+  `;
+}
+
+
+function sellerFilterCat(cat){
+  const s = loggedSeller;
+  if(!s) return;
+  const allBtn = document.getElementById('sellerCatAll');
+  document.querySelectorAll('.sellerCatBtn').forEach(btn=>{
+    btn.style.background = '#fff';
+    btn.style.color = '#333';
+    btn.style.borderColor = '#ddd';
+  });
+  if(allBtn){
+    allBtn.style.background = cat==='all'?'#c62828':'#fff';
+    allBtn.style.color = cat==='all'?'#fff':'#333';
+    allBtn.style.borderColor = cat==='all'?'#c62828':'#ddd';
+  }
+  if(cat!=='all'){
+    const activeBtn = document.querySelector('.sellerCatBtn[data-cat="'+cat+'"]');
+    if(activeBtn){ activeBtn.style.background='#c62828'; activeBtn.style.color='#fff'; activeBtn.style.borderColor='#c62828'; }
+  }
+  const allProds = document.querySelectorAll('.sellerProdCard');
+  allProds.forEach(card=>{
+    card.style.display = (cat==='all'||card.dataset.cat===cat)?'block':'none';
+  });
+}
+
+function openAddSellerProd(){
+  if(!loggedSeller) return;
+  editProdId = null;
+  // Use same mProd modal as admin
+  if(typeof clearF==='function') clearF(['mp_name','mp_emoji','mp_price','mp_old','mp_stock','mp_rating','mp_desc','mp_video']);
+  const mpCat = byId('mp_cat');
+  if(mpCat) mpCat.value='';
+  const mpImg = byId('mp_img');
+  if(mpImg) mpImg.value='';
+  const mpImgPrev = byId('mp_imgPrev');
+  if(mpImgPrev){ mpImgPrev.src=''; mpImgPrev.classList.add('hidden'); }
+  const mpTitle = byId('mProdTitle');
+  if(mpTitle) mpTitle.textContent='📦 Add Product ('+loggedSeller.name+')';
+  const mpWarranty = byId('mp_warranty');
+  if(mpWarranty) mpWarranty.value='1 Year';
+  populateCatSelect('mp_cat');
+  om('mProd');
+}
+
+function editSellerProd(pid){
+  if(!loggedSeller) return;
+  const p = PRODS.find(x=>x.id===pid);
+  if(!p||p.sellerId!==loggedSeller.id){ toast('❌ You can only edit your own products!'); return; }
+  editProdId = pid;
+  sv({mp_name:p.name,mp_cat:p.cat,mp_emoji:p.emoji||'',mp_price:p.price,mp_old:p.old,mp_stock:p.stock,mp_rating:p.rating,mp_desc:p.desc||'',mp_video:p.video||''});
+  byId('mp_warranty').value = p.warranty||'1 Year';
+  byId('mProdTitle').textContent='✏️ Edit Product';
+  populateCatSelect('mp_cat');
+  byId('mp_cat').value = p.cat;
+  om('mProd');
+}
+
+function deleteSellerProd(pid){
+  if(!loggedSeller) return;
+  const p = PRODS.find(x=>x.id===pid);
+  if(!p||p.sellerId!==loggedSeller.id){ toast('❌ You can only delete your own products!'); return; }
+  if(!confirm('Delete "'+p.name+'"?')) return;
+  const idx = PRODS.indexOf(p);
+  PRODS.splice(idx,1);
+  saveProdsToFirestore();
+  toast('🗑️ Product deleted!');
+  renderSellerDashboard();
+}
+
+// ══════════════════════════════════
+// ADMIN: SELLERS MANAGEMENT
+// ══════════════════════════════════
+function renderAdminSellers(el){
+  const pending = SELLERS.filter(s=>s.status==='Pending');
+  const approved = SELLERS.filter(s=>s.status==='Approved');
+  const rejected = SELLERS.filter(s=>s.status==='Rejected');
+  el.innerHTML=`<div class="dtitle">🏪 Seller Management</div>
+    ${pending.length?`
+    <div class="panel" style="margin-bottom:16px;border-left:4px solid #ff6f00">
+      <div style="font-size:14px;font-weight:700;margin-bottom:12px;color:#ff6f00">⏳ Pending Approval (${pending.length})</div>
+      <table style="width:100%;border-collapse:collapse;font-size:13px">
+        <thead><tr style="background:#fff3e0"><th style="padding:10px;border:1px solid #ffe0b2;text-align:left">Store</th><th style="padding:10px;border:1px solid #ffe0b2">Email</th><th style="padding:10px;border:1px solid #ffe0b2">Phone</th><th style="padding:10px;border:1px solid #ffe0b2">Applied</th><th style="padding:10px;border:1px solid #ffe0b2">Actions</th></tr></thead>
+        <tbody>${pending.map(s=>`<tr>
+          <td style="padding:10px;border:1px solid #eee;font-weight:700">${s.name}</td>
+          <td style="padding:10px;border:1px solid #eee">${s.email}</td>
+          <td style="padding:10px;border:1px solid #eee">${s.phone||'-'}</td>
+          <td style="padding:10px;border:1px solid #eee">${s.joinDate}</td>
+          <td style="padding:10px;border:1px solid #eee;text-align:center;display:flex;gap:6px;justify-content:center">
+            <button onclick="adminApproveSeller('${s.id}')" style="background:#2e7d32;color:#fff;border:none;padding:5px 10px;border-radius:4px;cursor:pointer;font-size:11px">✅ Approve</button>
+            <button onclick="adminRejectSeller('${s.id}')" style="background:#c62828;color:#fff;border:none;padding:5px 10px;border-radius:4px;cursor:pointer;font-size:11px">❌ Reject</button>
+          </td>
+        </tr>`).join('')}</tbody>
+      </table>
+    </div>`:''
+    }
+    <div class="panel" style="margin-bottom:16px">
+      <div style="font-size:14px;font-weight:700;margin-bottom:12px">✅ Active Sellers (${approved.length})</div>
+      ${approved.length===0?'<div style="color:#999;font-size:13px">No active sellers yet.</div>':
+        `<table style="width:100%;border-collapse:collapse;font-size:13px">
+          <thead><tr style="background:#f5f5f5">
+            <th style="padding:10px;border:1px solid #eee;text-align:left">Store</th>
+            <th style="padding:10px;border:1px solid #eee">Email</th>
+            <th style="padding:10px;border:1px solid #eee">Commission</th>
+            <th style="padding:10px;border:1px solid #eee">Products</th>
+            <th style="padding:10px;border:1px solid #eee">Actions</th>
+          </tr></thead>
+          <tbody>${approved.map(s=>{
+            const prodCount = PRODS.filter(p=>p.sellerId===s.id).length;
+            return `<tr>
+              <td style="padding:10px;border:1px solid #eee;font-weight:700">${s.name}</td>
+              <td style="padding:10px;border:1px solid #eee">${s.email}</td>
+              <td style="padding:10px;border:1px solid #eee;text-align:center">
+                <input type="number" value="${s.commission}" min="0" max="50" style="width:50px;text-align:center;border:1px solid #ddd;border-radius:4px;padding:3px" onchange="adminUpdateCommission('${s.id}',this.value)">%
+              </td>
+              <td style="padding:10px;border:1px solid #eee;text-align:center">${prodCount}</td>
+              <td style="padding:10px;border:1px solid #eee;text-align:center">
+                <button onclick="adminSuspendSeller('${s.id}')" style="background:#555;color:#fff;border:none;padding:5px 10px;border-radius:4px;cursor:pointer;font-size:11px">Suspend</button>
+              </td>
+            </tr>`;
+          }).join('')}</tbody>
+        </table>`
+      }
+    </div>
+    ${rejected.length?`
+    <div class="panel">
+      <div style="font-size:14px;font-weight:700;margin-bottom:10px;color:#c62828">❌ Rejected Sellers (${rejected.length})</div>
+      <div style="font-size:13px;color:#666">${rejected.map(s=>s.name+' ('+s.email+')').join(', ')}</div>
+    </div>`:''
+    }
+  `;
+}
+
+function adminApproveSeller(id){
+  const s = SELLERS.find(x=>x.id===id);
+  if(!s) return;
+  s.status = 'Approved';
+  saveSellers();
+  toast('✅ Seller "'+s.name+'" approved!');
+  renderAdmin('Sellers');
+}
+function adminRejectSeller(id){
+  const s = SELLERS.find(x=>x.id===id);
+  if(!s) return;
+  s.status = 'Rejected';
+  saveSellers();
+  toast('❌ Seller "'+s.name+'" rejected.');
+  renderAdmin('Sellers');
+}
+function adminSuspendSeller(id){
+  const s = SELLERS.find(x=>x.id===id);
+  if(!s) return;
+  s.status = 'Pending';
+  saveSellers();
+  toast('⏸️ Seller "'+s.name+'" suspended.');
+  renderAdmin('Sellers');
+}
+function adminUpdateCommission(id, val){
+  const s = SELLERS.find(x=>x.id===id);
+  if(!s) return;
+  s.commission = Math.min(50, Math.max(0, parseFloat(val)||10));
+  saveSellers();
+  toast('✅ Commission updated to '+s.commission+'%');
 }
 
 // ═══════════ WISHLIST ═══════════
@@ -1441,6 +2618,9 @@ function renderAcct(){
           <button class="mbtn red" onclick="custLogin()">Sign In</button>
           <button class="mbtn outline" style="margin-top:8px" onclick="showRegister()">Create New Account</button>
           <button style="background:none;border:none;color:#aaa;font-size:12px;margin-top:8px;width:100%;cursor:pointer" onclick="toast('📧 Password reset email sent!')">Forgot password?</button>
+          <div style="border-top:1px solid #eee;margin-top:14px;padding-top:14px">
+            <button class="mbtn" style="background:#1a237e;color:#fff" onclick="showSellerLogin()">🏪 Seller Login / Register</button>
+          </div>
         </div>
         <div id="acctRegister" class="hidden">
           <div class="mfield"><label>Full Name *</label><input id="acName" placeholder="Your name"></div>
@@ -1469,16 +2649,19 @@ function renderAcct(){
       </div>
       <div class="panel" style="padding:16px">
         <div style="font-weight:700;margin-bottom:12px">Recent Orders</div>
-        ${ORDERS.slice(0,5).map(o=>{
+        ${loggedCust ? (()=>{
+          const myOrders = ORDERS.filter(o=>o.email===loggedCust.email||o.customer===loggedCust.name);
+          if(!myOrders.length) return '<div style="color:#999;font-size:13px;text-align:center;padding:20px 0">No orders yet.<br><button class="btn red sm" style="margin-top:8px" onclick="showPg('home')">Start Shopping</button></div>';
           const c={Delivered:'#2e7d32',Processing:'#e65100',Shipped:'#0d47a1',Pending:'#795548',Cancelled:'#c62828'};
-          return `<div style="display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:1px solid #f5f5f5;font-size:13px;flex-wrap:wrap;gap:4px">
+          return myOrders.slice(0,5).map(o=>`<div style="display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:1px solid #f5f5f5;font-size:13px;flex-wrap:wrap;gap:4px">
             <span style="font-weight:700;color:#0d47a1">${o.id}</span>
             <span style="color:#666">${o.date}</span>
             <span style="font-weight:700;color:#c62828">${SETTINGS.currencySymbol} ${o.total.toLocaleString()}</span>
             <span class="pill" style="background:${c[o.status]||'#888'}22;color:${c[o.status]||'#888'}">${o.status}</span>
             <button class="btn blue sm" onclick="openInvoice('${o.id}')" title="Download PDF">🧾</button>
             <button class="btn green sm" onclick="shareInvoiceWhatsApp('${o.id}')" title="Share via WhatsApp">📱</button>
-          </div>`;}).join('')}
+          </div>`).join('');
+        })() : '<div style="color:#999;font-size:13px;text-align:center;padding:20px 0">Sign in to view your orders</div>'}
       </div>
     </div>`;
   if(loggedCust){
@@ -1587,9 +2770,59 @@ function syncTopBar(){
 
 // ═══════════ FOOTER / HERO INFO LINKS ═══════════
 function footerCat(cat){filterCat(cat);}
+
+// ══════════════════════════════════
+// CONTACT PAGE
+// ══════════════════════════════════
+let contactMessages = JSON.parse(localStorage.getItem('kf_contacts')||'[]');
+
+function openContactPage(){
+  const el = document.getElementById('mContact');
+  if(!el) return;
+  // Fill store info
+  const ph = document.getElementById('ctPhone');
+  const em = document.getElementById('ctEmail');
+  const ad = document.getElementById('ctAddr');
+  if(ph) ph.textContent = SETTINGS.phone || 'N/A';
+  if(em) em.textContent = SETTINGS.email || 'N/A';
+  if(ad) ad.textContent = SETTINGS.address || 'Kathmandu, Nepal';
+  el.classList.remove('hidden');
+}
+
+function openWhatsApp(){
+  const phone = (SETTINGS.phone||'9800000000').replace(/\D/g,'');
+  window.open('https://wa.me/977'+phone, '_blank');
+}
+
+function submitContact(){
+  const name = (document.getElementById('ctName')||{}).value?.trim();
+  const email = (document.getElementById('ctMail')||{}).value?.trim();
+  const subject = (document.getElementById('ctSubject')||{}).value;
+  const msg = (document.getElementById('ctMsg')||{}).value?.trim();
+  const err = document.getElementById('ctErr');
+  if(!name||!email||!subject||!msg){
+    err.style.display='block'; err.textContent='⚠️ Please fill in all fields!'; return;
+  }
+  if(!email.includes('@')){ err.style.display='block'; err.textContent='⚠️ Please enter a valid email!'; return; }
+  err.style.display='none';
+  const newMsg = { id:'MSG-'+Date.now(), name, email, subject, message:msg, date: new Date().toLocaleDateString(), read:false };
+  contactMessages.unshift(newMsg);
+  localStorage.setItem('kf_contacts', JSON.stringify(contactMessages));
+  // Save to Firebase
+  if(typeof db!=='undefined'){
+    db.collection('settings').doc('contact_messages').set({ data: JSON.stringify(contactMessages) })
+      .catch(e=>console.error('Contact save error:',e));
+  }
+  document.getElementById('mContact').classList.add('hidden');
+  toast('✅ Message sent! We will get back to you soon.');
+  // Clear form
+  ['ctName','ctMail','ctMsg'].forEach(id=>{ const el=document.getElementById(id); if(el) el.value=''; });
+  const sel = document.getElementById('ctSubject'); if(sel) sel.value='';
+}
+
 function footerInfo(kind){
   const map={
-    contact:`📞 Contact Us: ${SETTINGS.phone} · ${SETTINGS.email}`,
+    contact:'open_contact_page',
     shipping:`🚚 Free delivery over ${SETTINGS.currencySymbol} ${SETTINGS.freeDelivery}. Standard delivery fee: ${SETTINGS.currencySymbol} ${SETTINGS.stdDelivery}.`,
     assembly:'🔧 Free assembly included on all furniture items at delivery.',
     collect:'🏪 Click & Collect: order online and pick up in-store at no extra cost.',
@@ -1600,6 +2833,7 @@ function footerInfo(kind){
     privacy:'🔒 Privacy Policy: we protect your data and never share it without consent.',
     blog:'📰 Blog coming soon — stay tuned!'
   };
+  if(map[kind]==='open_contact_page'){ openContactPage(); return; }
   toast(map[kind]||'');
 }
 
@@ -1824,7 +3058,75 @@ function renderAdmin(tab){
   else if(tab==='Leaves'){renderAdminLeaves(el);}
   else if(tab==='Offers'){renderAdminOffers(el);}
   else if(tab==='Categories'){renderAdminCategories(el);}
+  else if(tab==='Coupons'){renderAdminCoupons(el);}
+  else if(tab==='FlashSale'){renderAdminFlashSale(el);}
+  else if(tab==='Sellers'){renderAdminSellers(el);}
   else if(tab==='Settings'){renderAdminSettings(el);}
+}
+
+
+function renderAdminFlashSale(el){
+  const saved = JSON.parse(localStorage.getItem('kf_flashsale')||'null');
+  const active = saved && saved.end > Date.now();
+  const remaining = active ? Math.max(0, Math.round((saved.end - Date.now())/60000)) : 0;
+  el.innerHTML=`<div class="dtitle">⚡ Flash Sale Manager</div>
+    <div class="panel" style="margin-bottom:16px">
+      <div style="font-size:14px;font-weight:700;margin-bottom:14px">🚀 Start a Flash Sale</div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px;margin-bottom:14px">
+        <div>
+          <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px">Banner Message *</label>
+          <input class="inpf" id="fs_name" placeholder="e.g. 🔥 Weekend Flash Sale!" value="${saved?saved.name:''}">
+        </div>
+        <div>
+          <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px">Duration (hours) *</label>
+          <input class="inpf" id="fs_hours" type="number" min="0.5" max="72" step="0.5" placeholder="e.g. 4" value="4">
+        </div>
+      </div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px">
+        <button onclick="adminStartFlashSale()" class="btn red" style="padding:10px 20px">⚡ Start Flash Sale</button>
+        <button onclick="adminStopFlashSale()" style="background:#555;color:#fff;border:none;padding:10px 20px;border-radius:6px;cursor:pointer;font-size:13px">⏹️ Stop Flash Sale</button>
+      </div>
+      <div id="flashSaleStatus" style="font-size:13px;font-weight:600;padding:10px;border-radius:8px;background:${active?'#e8f5e9':'#f5f5f5'};color:${active?'#2e7d32':'#666'}">
+        ${active
+          ? '✅ Flash sale is LIVE! Message: "'+saved.name+'" — '+remaining+' minutes remaining.'
+          : '⏸️ No flash sale running. Start one above!'}
+      </div>
+    </div>
+    <div class="panel">
+      <div style="font-size:14px;font-weight:700;margin-bottom:10px">📋 How it works</div>
+      <div style="font-size:13px;color:#555;line-height:1.8">
+        ✅ Flash sale banner appears on top of the homepage for all customers<br>
+        ✅ Countdown timer shows hours, minutes, seconds<br>
+        ✅ Auto-hides when time runs out<br>
+        ✅ Works across all devices instantly (Firebase synced)<br>
+        ✅ You can stop it anytime manually
+      </div>
+    </div>
+  `;
+}
+
+function adminStartFlashSale(){
+  const name = (document.getElementById('fs_name')||{}).value?.trim() || '🔥 Flash Sale!';
+  const hours = parseFloat((document.getElementById('fs_hours')||{}).value) || 4;
+  const end = Date.now() + hours * 60 * 60 * 1000;
+  const data = { name, end };
+  localStorage.setItem('kf_flashsale', JSON.stringify(data));
+  // Sync to Firebase
+  if(typeof db!=='undefined') db.collection('settings').doc('flashsale').set(data);
+  startFlashSale(end, name);
+  const st = document.getElementById('flashSaleStatus');
+  if(st) st.innerHTML = '✅ Flash sale started! Ends in '+hours+' hours.';
+  toast('⚡ Flash sale started and visible to all customers!');
+}
+function adminStopFlashSale(){
+  localStorage.removeItem('kf_flashsale');
+  if(typeof db!=='undefined') db.collection('settings').doc('flashsale').delete();
+  clearInterval(flashInterval);
+  const banner = document.getElementById('flashBanner');
+  if(banner) banner.style.display='none';
+  const st = document.getElementById('flashSaleStatus');
+  if(st) st.innerHTML = '⏹️ Flash sale stopped.';
+  toast('Flash sale stopped.');
 }
 
 function renderAdminOverview(el){
@@ -2213,7 +3515,128 @@ function catCard(c){
   </div>`;
 }
 
+function renderAdminCoupons(el){
+  el.innerHTML=`<div class="dtitle">🎟️ Coupon Management</div>
+    <div class="panel" style="margin-bottom:16px">
+      <div style="font-size:14px;font-weight:700;margin-bottom:12px">➕ Create New Coupon</div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px;margin-bottom:12px">
+        <div>
+          <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px">Coupon Code *</label>
+          <input class="inpf" id="nc_code" placeholder="e.g. SAVE200" style="text-transform:uppercase" oninput="this.value=this.value.toUpperCase()">
+        </div>
+        <div>
+          <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px">Type *</label>
+          <select class="inpf" id="nc_type" onchange="updateCouponPreview()">
+            <option value="pct">Percentage (%)</option>
+            <option value="flat">Flat Amount (Rs.)</option>
+          </select>
+        </div>
+        <div>
+          <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px">Value *</label>
+          <input class="inpf" id="nc_value" type="number" placeholder="e.g. 10" min="1" oninput="updateCouponPreview()">
+        </div>
+        <div>
+          <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px">Description</label>
+          <input class="inpf" id="nc_desc" placeholder="e.g. 10% off all items" id="nc_desc">
+        </div>
+      </div>
+      <div id="couponPreview" style="background:#fff3e0;border:1px dashed #ff6f00;border-radius:8px;padding:10px;font-size:13px;color:#e65100;margin-bottom:12px;display:none">
+        Preview: <strong id="cpPrevText"></strong>
+      </div>
+      <button onclick="adminAddCoupon()" class="btn red" style="padding:10px 20px">➕ Add Coupon</button>
+    </div>
+
+    <div class="panel">
+      <div style="font-size:14px;font-weight:700;margin-bottom:12px">📋 All Coupons (${COUPONS.length})</div>
+      ${COUPONS.length===0?'<div style="color:#999;font-size:13px">No coupons yet. Create one above!</div>':
+        `<table style="width:100%;border-collapse:collapse;font-size:13px">
+          <thead><tr style="background:#f5f5f5">
+            <th style="padding:10px;border:1px solid #eee;text-align:left">Code</th>
+            <th style="padding:10px;border:1px solid #eee;text-align:left">Type</th>
+            <th style="padding:10px;border:1px solid #eee;text-align:left">Value</th>
+            <th style="padding:10px;border:1px solid #eee;text-align:left">Description</th>
+            <th style="padding:10px;border:1px solid #eee;text-align:center">Status</th>
+            <th style="padding:10px;border:1px solid #eee;text-align:center">Actions</th>
+          </tr></thead>
+          <tbody>
+            ${COUPONS.map((c,i)=>`<tr style="background:${c.active?'#fff':'#fafafa'}">
+              <td style="padding:10px;border:1px solid #eee;font-weight:700;color:#c62828">${c.code}</td>
+              <td style="padding:10px;border:1px solid #eee">${c.type==='pct'?'Percentage':'Flat'}</td>
+              <td style="padding:10px;border:1px solid #eee">${c.type==='pct'?c.value+'%':'Rs. '+c.value}</td>
+              <td style="padding:10px;border:1px solid #eee">${c.desc}</td>
+              <td style="padding:10px;border:1px solid #eee;text-align:center">
+                <span onclick="toggleCouponStatus(${i})" style="cursor:pointer;padding:4px 10px;border-radius:12px;font-size:11px;font-weight:700;background:${c.active?'#e8f5e9':'#fdecea'};color:${c.active?'#2e7d32':'#c62828'}">
+                  ${c.active?'✅ Active':'❌ Inactive'}
+                </span>
+              </td>
+              <td style="padding:10px;border:1px solid #eee;text-align:center">
+                <button onclick="deleteCoupon(${i})" style="background:#c62828;color:#fff;border:none;padding:5px 10px;border-radius:5px;cursor:pointer;font-size:11px">🗑️ Delete</button>
+              </td>
+            </tr>`).join('')}
+          </tbody>
+        </table>`
+      }
+    </div>
+  `;
+}
+
+function updateCouponPreview(){
+  const type = (document.getElementById('nc_type')||{}).value;
+  const val = parseFloat((document.getElementById('nc_value')||{}).value);
+  const prev = document.getElementById('couponPreview');
+  const txt = document.getElementById('cpPrevText');
+  if(!val||isNaN(val)){ if(prev) prev.style.display='none'; return; }
+  if(prev) prev.style.display='block';
+  if(txt) txt.textContent = type==='pct' ? val+'% discount on cart total' : 'Rs. '+val+' flat discount on cart total';
+}
+
+function adminAddCoupon(){
+  const code = (document.getElementById('nc_code')||{}).value?.trim().toUpperCase();
+  const type = (document.getElementById('nc_type')||{}).value;
+  const value = parseFloat((document.getElementById('nc_value')||{}).value);
+  const desc = (document.getElementById('nc_desc')||{}).value?.trim();
+  if(!code){ toast('⚠️ Please enter a coupon code!'); return; }
+  if(!value||isNaN(value)||value<=0){ toast('⚠️ Please enter a valid value!'); return; }
+  if(COUPONS.find(c=>c.code===code)){ toast('⚠️ This coupon code already exists!'); return; }
+  if(type==='pct'&&value>100){ toast('⚠️ Percentage cannot exceed 100!'); return; }
+  const newCoupon = {
+    code,
+    type,
+    value,
+    desc: desc || (type==='pct' ? value+'% off on all items' : 'Rs. '+value+' flat off'),
+    active: true,
+    createdAt: new Date().toLocaleDateString()
+  };
+  COUPONS.push(newCoupon);
+  saveCoupons();
+  toast('✅ Coupon '+code+' created and published!');
+  renderAdmin('Coupons');
+}
+
+function toggleCouponStatus(idx){
+  COUPONS[idx].active = !COUPONS[idx].active;
+  saveCoupons();
+  toast(COUPONS[idx].active ? '✅ Coupon activated!' : '❌ Coupon deactivated!');
+  renderAdmin('Coupons');
+}
+
+function deleteCoupon(idx){
+  if(!confirm('Delete coupon "'+COUPONS[idx].code+'"? This cannot be undone.')) return;
+  COUPONS.splice(idx,1);
+  saveCoupons();
+  toast('🗑️ Coupon deleted!');
+  renderAdmin('Coupons');
+}
+
 function renderAdminSettings(el){
+  // Load contact messages from Firebase
+  if(typeof db!=='undefined'){
+    db.collection('settings').doc('contact_messages').get().then(doc=>{
+      if(doc.exists && doc.data().data){
+        try{ contactMessages = JSON.parse(doc.data().data); }catch(e){}
+      }
+    });
+  }
   el.innerHTML=`<div class="dtitle">⚙️ Settings</div>
   <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
     <div class="panel" style="padding:18px">
@@ -2385,10 +3808,18 @@ function saveProd(){
     saveProdToFirestore(p);toast('✅ Product updated!');
   }
   else{
-    const newProd={id:nextPid++,name,cat,emoji,img,price,old,stock,discount:disc,rating,reviews:0,desc,warranty,video};
+    const sellerId = loggedSeller ? loggedSeller.id : 'admin';
+    const sellerName = loggedSeller ? loggedSeller.name : 'Kharel Furniture';
+    const newProd={id:nextPid++,name,cat,emoji,img,price,old,stock,discount:disc,rating,reviews:0,desc,warranty,video,sellerId,sellerName};
     PRODS.push(newProd);saveProdToFirestore(newProd);toast('✅ Product added!');
   }
-  cm('mProd');renderAdmin('Products');buildHomeCatGrid();
+  cm('mProd');
+  buildHomeCatGrid();
+  if(loggedSeller){
+    renderSellerDashboard();
+  } else {
+    renderAdmin('Products');
+  }
 }
 function delProd(pid){if(!confirm('Delete this product?'))return;PRODS.splice(PRODS.findIndex(x=>x.id===pid),1);deleteProdFromFirestore(pid);toast('🗑️ Deleted');renderAdmin('Products');}
 
@@ -3162,5 +4593,184 @@ function freezeCriticalData(){
 freezesCriticalData=function(){};
 init();
 </script>
+
+<!-- CONTACT PAGE MODAL -->
+<div id="mContact" class="overlay hidden" style="display:flex;align-items:center;justify-content:center;position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.5);z-index:9999">
+  <div class="modal" style="max-width:520px;max-height:90vh;overflow-y:auto">
+    <button onclick="document.getElementById('mContact').classList.add('hidden')" style="position:absolute;top:12px;right:14px;background:none;border:none;font-size:22px;cursor:pointer;color:#999">✕</button>
+    <h3 style="margin-bottom:4px">📞 Contact Us</h3>
+    <p style="font-size:13px;color:#666;margin-bottom:16px">We'd love to hear from you! Fill the form or reach us directly.</p>
+    
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px">
+      <div style="background:#f5f5f5;border-radius:8px;padding:12px;text-align:center">
+        <div style="font-size:20px;margin-bottom:4px">📱</div>
+        <div style="font-size:11px;color:#666">Phone</div>
+        <div style="font-size:13px;font-weight:700" id="ctPhone"></div>
+      </div>
+      <div style="background:#f5f5f5;border-radius:8px;padding:12px;text-align:center">
+        <div style="font-size:20px;margin-bottom:4px">📧</div>
+        <div style="font-size:11px;color:#666">Email</div>
+        <div style="font-size:12px;font-weight:700" id="ctEmail"></div>
+      </div>
+      <div style="background:#f5f5f5;border-radius:8px;padding:12px;text-align:center">
+        <div style="font-size:20px;margin-bottom:4px">📍</div>
+        <div style="font-size:11px;color:#666">Address</div>
+        <div style="font-size:12px;font-weight:700" id="ctAddr"></div>
+      </div>
+      <div style="background:#25d366;border-radius:8px;padding:12px;text-align:center;cursor:pointer" onclick="openWhatsApp()">
+        <div style="font-size:20px;margin-bottom:4px">💬</div>
+        <div style="font-size:11px;color:#fff">WhatsApp</div>
+        <div style="font-size:12px;font-weight:700;color:#fff">Chat Now</div>
+      </div>
+    </div>
+
+    <div style="border-top:1px solid #eee;padding-top:14px">
+      <div style="font-size:13px;font-weight:700;margin-bottom:10px">✉️ Send us a Message</div>
+      <div class="fg">
+        <div><label>Your Name *</label><input id="ctName" class="inpf" placeholder="Full name"></div>
+        <div><label>Email *</label><input id="ctMail" type="email" class="inpf" placeholder="email@example.com"></div>
+      </div>
+      <div class="mfield"><label>Subject *</label>
+        <select id="ctSubject" class="inpf">
+          <option value="">Select subject...</option>
+          <option>Order Inquiry</option>
+          <option>Product Question</option>
+          <option>Delivery Issue</option>
+          <option>Return / Refund</option>
+          <option>Warranty Claim</option>
+          <option>General Feedback</option>
+          <option>Other</option>
+        </select>
+      </div>
+      <div class="mfield"><label>Message *</label><textarea id="ctMsg" class="inpf" rows="4" placeholder="How can we help you?"></textarea></div>
+      <div id="ctErr" style="color:#c62828;font-size:12px;margin-bottom:8px;display:none"></div>
+      <button onclick="submitContact()" class="mbtn red" style="width:100%">📤 Send Message</button>
+    </div>
+  </div>
+</div>
+
 </body>
 </html>
+
+
+<!-- COMPARE BAR -->
+<div class="cmpBar" id="cmpBar">
+  <div style="font-size:13px;font-weight:700">⚖️ Compare:</div>
+  <div id="cmpItems" style="display:flex;gap:8px;flex-wrap:wrap;flex:1"></div>
+  <button onclick="openCompare()" style="background:#ff6f00;color:#fff;border:none;padding:8px 16px;border-radius:6px;cursor:pointer;font-weight:700;font-size:13px">Compare Now</button>
+  <button onclick="clearCompare()" style="background:rgba(255,255,255,.2);color:#fff;border:none;padding:8px 12px;border-radius:6px;cursor:pointer;font-size:13px">✕ Clear</button>
+</div>
+
+<!-- COMPARE MODAL -->
+<div id="mCompare" class="overlay hidden" style="display:flex;align-items:center;justify-content:center;position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.5);z-index:9999">
+  <div class="mbox" style="max-width:900px;overflow-x:auto">
+    <div class="mtitle">⚖️ Product Comparison</div>
+    <div id="compareTable"></div>
+    <button onclick="document.getElementById('mCompare').classList.add('hidden')" class="btn red" style="margin-top:14px">Close</button>
+  </div>
+</div>
+
+<!-- CHAT BUTTON -->
+<button class="chatBtn" onclick="toggleChat()" title="Chat with us">💬</button>
+<div class="chatBox" id="chatBox">
+  <!-- Header with tabs -->
+  <div class="chatHdr" style="padding:0">
+    <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid rgba(255,255,255,.2)">
+      <div style="display:flex;align-items:center;gap:8px">
+        <div style="width:32px;height:32px;border-radius:50%;background:rgba(255,255,255,.2);display:flex;align-items:center;justify-content:center;font-size:16px">🤖</div>
+        <div>
+          <div style="font-weight:700;font-size:13px">Kharel AI Support</div>
+          <div style="font-size:10px;opacity:.8" id="chatStatusDot">🟢 Online</div>
+        </div>
+      </div>
+      <span onclick="toggleChat()" style="cursor:pointer;font-size:18px;opacity:.8">✕</span>
+    </div>
+    <div style="display:flex;border-bottom:1px solid rgba(255,255,255,.2)">
+      <button id="tabAI" onclick="switchChatTab('ai')" style="flex:1;padding:8px;background:rgba(255,255,255,.2);color:#fff;border:none;cursor:pointer;font-size:12px;font-weight:700">🤖 AI Chat</button>
+      <button id="tabSeller" onclick="switchChatTab('seller')" style="flex:1;padding:8px;background:transparent;color:rgba(255,255,255,.7);border:none;cursor:pointer;font-size:12px">🏪 Seller</button>
+      <button id="tabHuman" onclick="switchChatTab('human')" style="flex:1;padding:8px;background:transparent;color:rgba(255,255,255,.7);border:none;cursor:pointer;font-size:12px">👤 Agent</button>
+    </div>
+  </div>
+
+  <!-- AI Chat Tab -->
+  <div id="chatTabAI" style="display:flex;flex-direction:column;height:340px">
+    <div id="aiMessages" style="flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:8px">
+      <div class="aiMsg bot">👋 Hi! I'm Kharel AI. Ask me anything about our products, orders, delivery, or returns!</div>
+    </div>
+    <div style="padding:10px;border-top:1px solid #eee;display:flex;gap:6px">
+      <input id="aiInput" class="inpf" placeholder="Type your message..." style="flex:1;padding:8px 10px;font-size:13px;border-radius:20px" onkeydown="if(event.key==='Enter')sendAIMessage()">
+      <button onclick="sendAIMessage()" style="background:#25d366;color:#fff;border:none;width:36px;height:36px;border-radius:50%;cursor:pointer;font-size:16px;flex-shrink:0">➤</button>
+    </div>
+    <div style="padding:4px 10px 8px;display:flex;gap:6px;flex-wrap:wrap">
+      <button class="chatOpt" style="font-size:10px;padding:4px 8px" onclick="quickAI('Track my order')">📦 Track Order</button>
+      <button class="chatOpt" style="font-size:10px;padding:4px 8px" onclick="quickAI('What is your return policy?')">↩️ Returns</button>
+      <button class="chatOpt" style="font-size:10px;padding:4px 8px" onclick="quickAI('Delivery charges?')">🚚 Delivery</button>
+    </div>
+  </div>
+
+  <!-- Seller Tab -->
+  <div id="chatTabSeller" style="display:none;flex-direction:column;height:340px">
+    <div style="padding:12px;flex:1;overflow-y:auto" id="sellerChatArea">
+      <div style="text-align:center;padding:20px 10px">
+        <div style="font-size:32px;margin-bottom:8px">🏪</div>
+        <div style="font-size:13px;font-weight:700;margin-bottom:6px">Connect with a Seller</div>
+        <div style="font-size:12px;color:#666;margin-bottom:14px">Choose a seller to chat with directly</div>
+        <div id="sellerList"></div>
+      </div>
+    </div>
+    <div id="sellerChatInput" style="padding:10px;border-top:1px solid #eee;display:none;gap:6px">
+      <input id="sellerMsgInp" class="inpf" placeholder="Message to seller..." style="flex:1;padding:8px 10px;font-size:13px;border-radius:20px" onkeydown="if(event.key==='Enter')sendSellerMsg()">
+      <button onclick="sendSellerMsg()" style="background:#1a237e;color:#fff;border:none;width:36px;height:36px;border-radius:50%;cursor:pointer;font-size:16px;flex-shrink:0">➤</button>
+    </div>
+  </div>
+
+  <!-- Human Agent Tab -->
+  <div id="chatTabHuman" style="display:none;flex-direction:column;height:340px">
+    <div style="padding:16px;text-align:center">
+      <div style="font-size:32px;margin-bottom:8px">👤</div>
+      <div style="font-size:13px;font-weight:700;margin-bottom:6px">Talk to a Human Agent</div>
+      <div style="font-size:12px;color:#666;margin-bottom:14px">Our team is available during business hours</div>
+      <button class="chatOpt" style="width:100%;margin-bottom:8px" onclick="openWhatsApp()">💬 WhatsApp Chat</button>
+      <button class="chatOpt" style="width:100%;margin-bottom:8px" onclick="openContactPage()">📧 Send Email</button>
+      <button class="chatOpt" style="width:100%" onclick="callUs()">📞 Call Us</button>
+      <div style="margin-top:14px;font-size:11px;color:#999">⏰ Business hours: 9 AM – 6 PM</div>
+    </div>
+  </div>
+</div>
+
+<!-- ORDER TRACKING MODAL -->
+<div id="mTrack" class="overlay hidden" style="display:flex;align-items:center;justify-content:center;position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.5);z-index:9999">
+  <div class="mbox">
+    <div class="mtitle">📦 Track Your Order</div>
+    <div style="margin-bottom:14px">
+      <label style="font-size:13px;font-weight:600;display:block;margin-bottom:6px">Enter Order ID</label>
+      <div style="display:flex;gap:8px">
+        <input type="text" class="inpf" id="trackInp" placeholder="e.g. ORD-1" style="flex:1">
+        <button onclick="doTrackOrder()" class="btn red" style="padding:10px 16px">Track</button>
+      </div>
+    </div>
+    <div id="trackResult"></div>
+    <button onclick="document.getElementById('mTrack').classList.add('hidden')" class="btn" style="margin-top:14px;background:#eee;color:#333">Close</button>
+  </div>
+</div>
+
+<!-- REVIEW MODAL -->
+<div id="mReview" class="overlay hidden" style="display:flex;align-items:center;justify-content:center;position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.5);z-index:9999">
+  <div class="mbox">
+    <div class="mtitle">⭐ Write a Review</div>
+    <div style="margin-bottom:10px;font-weight:600;font-size:14px" id="reviewProdName"></div>
+    <div class="starInp" id="starInp">
+      <span onclick="setReviewStar(1)" data-s="1">★</span>
+      <span onclick="setReviewStar(2)" data-s="2">★</span>
+      <span onclick="setReviewStar(3)" data-s="3">★</span>
+      <span onclick="setReviewStar(4)" data-s="4">★</span>
+      <span onclick="setReviewStar(5)" data-s="5">★</span>
+    </div>
+    <input type="text" class="inpf" id="reviewName" placeholder="Your name" style="margin-bottom:8px">
+    <textarea class="inpf" id="reviewText" placeholder="Share your experience..." rows="3" style="resize:none;margin-bottom:12px"></textarea>
+    <div style="display:flex;gap:8px">
+      <button onclick="submitReview()" class="btn red">Submit Review</button>
+      <button onclick="document.getElementById('mReview').classList.add('hidden')" class="btn" style="background:#eee;color:#333">Cancel</button>
+    </div>
+  </div>
+</div>
