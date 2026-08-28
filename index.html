@@ -309,7 +309,6 @@ footer{background:#1a1a2e;color:#ccc;padding:28px 20px}
     <div class="navIcons">
       <div class="nicon" onclick="showPg('wishlist')"><span class="ni">♥</span>Wishlist<span class="nbadge" id="wbadge">0</span></div>
       <div class="nicon" onclick="showPg('cart')"><span class="ni">🛒</span>Cart<span class="nbadge" id="cbadge">0</span></div>
-      <div class="nicon" onclick="openTrackOrder()"><span class="ni">📦</span>Track</div>
       <div class="nicon" onclick="showPg('account')"><span class="ni">👤</span>Account</div>
     </div>
   </div>
@@ -1313,14 +1312,19 @@ function videoEmbed(url){
   return`<video controls style="width:100%;max-height:260px;border-radius:8px;background:#000"><source src="${url}"></video>`;
 }
 function getProds(){
-  const q=byId('searchQ').value.toLowerCase().trim();
-  let p=PRODS.filter(x=>currCat==='all'||x.cat===currCat);
-  if(q)p=p.filter(x=>x.name.toLowerCase().includes(q)||x.cat.toLowerCase().includes(q)||(x.desc||'').toLowerCase().includes(q));
-  const s=byId('sortSel').value;
+  // Null-safe element access
+  const searchEl=byId('searchQ');
+  const sortEl=byId('sortSel');
+  const q=searchEl?searchEl.value.toLowerCase().trim():'';
+  // Apply seller filter if active
+  let base=activeSellerFilter?PRODS.filter(x=>x.sellerId===activeSellerFilter):[...PRODS];
+  let p=base.filter(x=>!currCat||currCat==='all'||x.cat===currCat);
+  if(q)p=p.filter(x=>x.name.toLowerCase().includes(q)||x.cat.toLowerCase().includes(q)||(x.desc||'').toLowerCase().includes(q)||(x.sellerName||'').toLowerCase().includes(q));
+  const s=sortEl?sortEl.value:'';
   if(s==='low')p=[...p].sort((a,b)=>a.price-b.price);
-  if(s==='high')p=[...p].sort((a,b)=>b.price-a.price);
-  if(s==='disc')p=[...p].sort((a,b)=>b.discount-a.discount);
-  if(s==='rate')p=[...p].sort((a,b)=>b.rating-a.rating);
+  else if(s==='high')p=[...p].sort((a,b)=>b.price-a.price);
+  else if(s==='disc')p=[...p].sort((a,b)=>b.discount-a.discount);
+  else if(s==='rate')p=[...p].sort((a,b)=>b.rating-a.rating);
   return p;
 }
 function prodImgEl(p,h){
@@ -1345,10 +1349,6 @@ function renderProds(){
       <div class="pbtns">
         <button class="badd" onclick="addCart(${p.id})">Add to Cart</button>
         <button class="bbuy" onclick="buyNow(${p.id})">Buy</button>
-      </div>
-      <div style="display:flex;gap:5px;padding:0 10px 8px">
-        <button onclick="event.stopPropagation();toggleCompare(${p.id})" style="flex:1;padding:4px;border:1px solid #c5cae9;background:#e8eaf6;color:#3949ab;border-radius:4px;font-size:10px;cursor:pointer">⚖️ Compare</button>
-        <button onclick="event.stopPropagation();openReview(${p.id})" style="flex:1;padding:4px;border:1px solid #ffe0b2;background:#fff3e0;color:#e65100;border-radius:4px;font-size:10px;cursor:pointer">⭐ Review</button>
       </div>
       <div style="display:flex;gap:5px;padding:0 10px 8px">
         <button onclick="event.stopPropagation();toggleCompare(${p.id})" style="flex:1;padding:4px;border:1px solid #c5cae9;background:#e8eaf6;color:#3949ab;border-radius:4px;font-size:10px;cursor:pointer">⚖️ Compare</button>
@@ -1391,18 +1391,10 @@ function openDetail(pid){
         <button onclick="toggleWish(${p.id})" id="dwb${p.id}" style="padding:11px 14px;border:1px solid #ddd;background:#fff;border-radius:5px;font-size:16px;cursor:pointer">${wish.has(p.id)?'❤️':'🤍'}</button>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
-        <button onclick="toggleCompare(${p.id});toast('Added to compare!')" style="padding:7px 12px;border:1px solid #1a237e;background:#e8eaf6;color:#1a237e;border-radius:5px;font-size:12px;cursor:pointer;font-weight:600">⚖️ Compare</button>
-        <button onclick="openReview(${p.id})" style="padding:7px 12px;border:1px solid #ff6f00;background:#fff3e0;color:#e65100;border-radius:5px;font-size:12px;cursor:pointer;font-weight:600">⭐ Write Review</button>
-      </div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
         <button onclick="toggleCompare(${p.id})" style="padding:7px 12px;border:1px solid #1a237e;background:#e8eaf6;color:#1a237e;border-radius:6px;font-size:12px;cursor:pointer;font-weight:600">⚖️ Compare</button>
         <button onclick="openReview(${p.id})" style="padding:7px 12px;border:1px solid #ff6f00;background:#fff3e0;color:#e65100;border-radius:6px;font-size:12px;cursor:pointer;font-weight:600">⭐ Write Review</button>
       </div>
       <div style="border-top:1px solid #eee;padding-top:12px;font-size:13px;color:#555;line-height:1.6"><strong>Description:</strong><br>${p.desc||'No description available.'}</div>
-      <div style="border-top:1px solid #eee;padding-top:14px;margin-top:14px">
-        <div style="font-size:14px;font-weight:700;margin-bottom:10px">⭐ Customer Reviews</div>
-        ${renderReviews(p.id)}
-      </div>
       <div style="border-top:1px solid #eee;padding-top:14px;margin-top:14px">
         <div style="font-size:14px;font-weight:700;margin-bottom:10px">⭐ Customer Reviews</div>
         <div>${typeof renderReviews==='function'?renderReviews(p.id):'No reviews yet.'}</div>
@@ -1590,6 +1582,7 @@ function renderWish(){
 
 // ═══════════ ACCOUNT ═══════════
 function renderAcct(){
+  if(loggedSeller){renderSellerDashboard();return;}
   if(loggedAdmin){renderAcctAdmin();return;}
   if(loggedEmp){renderAcctEmp();return;}
   byId('acctContent').innerHTML=`
@@ -1603,7 +1596,6 @@ function renderAcct(){
           <button class="mbtn red" onclick="custLogin()">Sign In</button>
           <button class="mbtn outline" style="margin-top:8px" onclick="showRegister()">Create New Account</button>
           <button style="background:none;border:none;color:#1a237e;font-size:12px;margin-top:8px;width:100%;cursor:pointer;text-decoration:underline" onclick="openPasswordReset()">🔑 Forgot password?</button>
-          <div style="border-top:1px solid #eee;margin-top:12px;padding-top:12px"><button class="mbtn" style="background:#1a237e;color:#fff" onclick="showSellerLogin()">🏪 Seller Login / Register</button></div>
           <div style="border-top:1px solid #eee;margin-top:12px;padding-top:12px"><button class="mbtn" style="background:#1a237e;color:#fff" onclick="showSellerLogin()">🏪 Seller Login / Register</button></div>
         </div>
         <div id="acctRegister" class="hidden">
@@ -1633,7 +1625,26 @@ function renderAcct(){
       </div>
       <div class="panel" style="padding:16px">
         <div style="font-weight:700;margin-bottom:12px">Recent Orders</div>
-        ${(loggedCust?ORDERS.filter(o=>o.email===loggedCust.email||o.customer===loggedCust.name):ORDERS).slice(0,5).map(o=>{
+        ${(()=>{
+          // Role-based order visibility
+          let visibleOrders = [];
+          if(loggedAdmin || loggedEmp){
+            // Admin & Employee see ALL orders
+            visibleOrders = ORDERS;
+          } else if(loggedSeller){
+            // Seller sees only orders with their products
+            visibleOrders = ORDERS.filter(o=>Array.isArray(o.items)&&o.items.some(i=>{const p=PRODS.find(x=>x.id===i.pid||x.id===parseInt(i.pid));return p&&p.sellerId===loggedSeller.id;}));
+          } else if(loggedCust){
+            // Customer sees only their own orders
+            visibleOrders = ORDERS.filter(o=>o.email===loggedCust.email||o.customer===loggedCust.name);
+          } else {
+            return '<div style="text-align:center;color:#999;font-size:13px;padding:20px 0"><div style="font-size:28px;margin-bottom:8px">📦</div>Sign in to view orders</div>';
+          }
+          if(!visibleOrders.length){
+            if(loggedCust) return '<div style="text-align:center;color:#999;font-size:13px;padding:20px 0"><div style="font-size:28px;margin-bottom:8px">📦</div>No orders yet.<br><button onclick="goHome()" class="btn red" style="margin-top:8px;padding:7px 16px">Start Shopping</button></div>';
+            return '<div style="text-align:center;color:#999;font-size:13px;padding:20px 0">No orders found.</div>';
+          }
+          return visibleOrders.slice(0,5).map(o=>{
           const c={Delivered:'#2e7d32',Processing:'#e65100',Shipped:'#0d47a1',Pending:'#795548',Cancelled:'#c62828'};
           return `<div style="display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:1px solid #f5f5f5;font-size:13px;flex-wrap:wrap;gap:4px">
             <span style="font-weight:700;color:#0d47a1">${o.id}</span>
@@ -1642,7 +1653,11 @@ function renderAcct(){
             <span class="pill" style="background:${c[o.status]||'#888'}22;color:${c[o.status]||'#888'}">${o.status}</span>
             <button class="btn blue sm" onclick="openInvoice('${o.id}')" title="Download PDF">🧾</button>
             <button class="btn green sm" onclick="shareInvoiceWhatsApp('${o.id}')" title="Share via WhatsApp">📱</button>
-          </div>`;}).join('')}
+          </div>`;}).join('');
+        })()}
+        <div style="margin-top:10px">
+          <button onclick="openTrackOrder()" class="btn red" style="padding:6px 14px;font-size:12px;width:100%">📦 Track Order</button>
+        </div>
       </div>
     </div>`;
   if(loggedCust){
@@ -2572,7 +2587,9 @@ function saveProd(){
     PRODS.push(newProd);saveProdToFirestore(newProd);toast('✅ Product added!');
   }
   cm('mProd');
+  renderProds();
   buildHomeCatGrid();
+  renderRecentlyViewed && renderRecentlyViewed();
   if(loggedSeller){ renderSellerDashboard(); } else { renderAdmin('Products'); }
 }
 function delProd(pid){if(!confirm('Delete this product?'))return;PRODS.splice(PRODS.findIndex(x=>x.id===pid),1);deleteProdFromFirestore(pid);toast('🗑️ Deleted');renderAdmin('Products');}
@@ -3721,24 +3738,88 @@ function listenReviewsRealtime(){
 
 // ── TRACK ORDER ──
 function openTrackOrder(){
-  const el=document.getElementById('mTrack');if(el)el.style.display='flex';
+  // Must be logged in
+  if(!loggedCust && !loggedSeller && !loggedAdmin && !loggedEmp){
+    toast('⚠️ Please login to track orders!');
+    showPg('account');
+    return;
+  }
+  const el=document.getElementById('mTrack');
+  if(!el) return;
+  // Update modal title based on role
+  const titleEl=document.getElementById('trackModalTitle');
+  if(titleEl){
+    if(loggedAdmin||loggedEmp) titleEl.textContent='📦 Track All Orders';
+    else if(loggedSeller) titleEl.textContent='📦 Track My Seller Orders';
+    else titleEl.textContent='📦 Track My Order';
+  }
+  el.style.display='flex';
   const res=document.getElementById('trackResult'),inp=document.getElementById('trackInp');
-  if(res)res.innerHTML='';if(inp)inp.value='';
+  if(res) res.innerHTML='';
+  if(inp) inp.value='';
+  // Auto-show all orders for admin/employee
+  if(loggedAdmin||loggedEmp) renderTrackList(ORDERS);
+  else if(loggedSeller) renderTrackList(ORDERS.filter(o=>Array.isArray(o.items)&&o.items.some(i=>{const p=PRODS.find(x=>x.id===i.pid||x.id===parseInt(i.pid));return p&&p.sellerId===loggedSeller.id;})));
 }
+
+function renderTrackList(orders){
+  const res=document.getElementById('trackResult');
+  if(!res||!orders.length) return;
+  const c={Delivered:'#2e7d32',Processing:'#e65100',Shipped:'#0d47a1',Pending:'#795548',Cancelled:'#c62828'};
+  res.innerHTML='<div style="font-size:12px;color:#666;margin-bottom:8px">'+orders.length+' order(s) found</div>'+
+    orders.slice(0,20).map(o=>`<div onclick="doTrackOrderDirect('${o.id}')" style="display:flex;justify-content:space-between;align-items:center;padding:10px 12px;border:1px solid #eee;border-radius:8px;margin-bottom:8px;cursor:pointer;background:#fafafa">
+      <div>
+        <div style="font-weight:700;font-size:13px;color:#1a237e">${o.id}</div>
+        <div style="font-size:11px;color:#666">${o.customer} · ${o.date}</div>
+      </div>
+      <div style="text-align:right">
+        <div style="font-size:12px;font-weight:700">${SETTINGS.currencySymbol} ${o.total.toLocaleString()}</div>
+        <span style="font-size:10px;padding:2px 8px;border-radius:10px;background:${c[o.status]||'#888'}22;color:${c[o.status]||'#888'};font-weight:700">${o.status}</span>
+      </div>
+    </div>`).join('');
+}
+
+function doTrackOrderDirect(orderId){
+  const inp=document.getElementById('trackInp');
+  if(inp) inp.value=orderId;
+  doTrackOrder();
+}
+
 function doTrackOrder(){
   const inp=document.getElementById('trackInp');
   const id=inp?inp.value.trim().toUpperCase():'';
   const res=document.getElementById('trackResult');
-  if(!id){res.innerHTML='<div style="color:#c62828;padding:10px;background:#fdecea;border-radius:8px">Enter Order ID</div>';return;}
+  if(!id){
+    // Show relevant orders if no ID entered
+    if(loggedAdmin||loggedEmp) renderTrackList(ORDERS);
+    else if(loggedSeller) renderTrackList(ORDERS.filter(o=>Array.isArray(o.items)&&o.items.some(i=>{const p=PRODS.find(x=>x.id===i.pid||x.id===parseInt(i.pid));return p&&p.sellerId===loggedSeller.id;})));
+    else if(loggedCust) renderTrackList(ORDERS.filter(o=>o.email===loggedCust.email||o.customer===loggedCust.name));
+    return;
+  }
   const searchId=id.startsWith('ORD-')?id:'ORD-'+id;
-  const o=ORDERS.find(x=>x.id===id||x.id===searchId);
-  if(!o){res.innerHTML='<div style="color:#c62828;padding:10px;background:#fdecea;border-radius:8px">Order not found. Try ORD-1</div>';return;}
+  let o=ORDERS.find(x=>x.id===id||x.id===searchId);
+  if(!o){res.innerHTML='<div style="color:#c62828;padding:10px;background:#fdecea;border-radius:8px">❌ Order not found.</div>';return;}
+
+  // Role-based access check
+  if(loggedCust){
+    if(o.email!==loggedCust.email&&o.customer!==loggedCust.name){
+      res.innerHTML='<div style="color:#c62828;padding:10px;background:#fdecea;border-radius:8px">❌ You can only track your own orders.</div>';return;
+    }
+  }
+  if(loggedSeller){
+    const hasSellerItem=Array.isArray(o.items)&&o.items.some(i=>{const p=PRODS.find(x=>x.id===i.pid||x.id===parseInt(i.pid));return p&&p.sellerId===loggedSeller.id;});
+    if(!hasSellerItem){
+      res.innerHTML='<div style="color:#c62828;padding:10px;background:#fdecea;border-radius:8px">❌ This order does not contain your products.</div>';return;
+    }
+  }
+
   const steps=['Pending','Processing','Packed','Shipped','Out for Delivery','Delivered'];
   const icons=['🕐','⚙️','📦','🚚','🛵','✅'];
   const cur=steps.indexOf(o.status);
   res.innerHTML=`<div style="background:#f5f5f5;border-radius:8px;padding:12px;margin-bottom:12px">
     <div style="font-weight:700;font-size:13px">${o.id} — ${o.customer}</div>
-    <div style="font-size:12px;color:#666">Date: ${o.date} | Total: ${SETTINGS.currencySymbol} ${o.total.toLocaleString()}</div>
+    <div style="font-size:12px;color:#666">Date: ${o.date} · Pay: ${o.pay} · Total: ${SETTINGS.currencySymbol} ${o.total.toLocaleString()}</div>
+    <div style="font-size:12px;color:#555;margin-top:4px">📍 ${o.address||'N/A'}</div>
   </div>
   <div class="trackSteps">${steps.map((s,i)=>`<div class="tStep"><div class="tDot ${i<cur?'done':i===cur?'active':''}">${icons[i]}</div><div class="tLabel ${i<cur?'done':i===cur?'active':''}">${s}</div></div>`).join('')}</div>
   <div style="text-align:center;margin-top:10px;font-size:13px;font-weight:700;color:${o.status==='Delivered'?'#2e7d32':'#ff6f00'}">Status: ${o.status}</div>`;
@@ -3815,6 +3896,7 @@ function markInstPaid(orderId,idx){
 // ── SELLERS ──
 let SELLERS=JSON.parse(localStorage.getItem('kf_sellers')||'[]');
 let loggedSeller=null;
+let loggedEmp=null; // Set when employee logs in
 function saveSellers(){
   localStorage.setItem('kf_sellers',JSON.stringify(SELLERS));
   if(typeof db!=='undefined')db.collection('settings').doc('sellers').set({data:JSON.stringify(SELLERS)});
@@ -3896,16 +3978,30 @@ function openAddSellerProd(){
   populateCatSelect('mp_cat');om('mProd');
 }
 function editSellerProd(pid){
-  const p=PRODS.find(x=>x.id===pid);if(!p||p.sellerId!==loggedSeller.id){toast('Not your product!');return;}
+  if(!loggedSeller){toast('Please login as seller!');return;}
+  const p=PRODS.find(x=>x.id===pid);
+  if(!p||p.sellerId!==loggedSeller.id){toast('Not your product!');return;}
   editProdId=pid;
-  sv({mp_name:p.name,mp_cat:p.cat,mp_emoji:p.emoji||'',mp_price:p.price,mp_old:p.old,mp_stock:p.stock,mp_rating:p.rating,mp_desc:p.desc||'',mp_video:p.video||''});
-  byId('mp_warranty').value=p.warranty||'1 Year';byId('mProdTitle').textContent='Edit Product';
-  populateCatSelect('mp_cat');byId('mp_cat').value=p.cat;om('mProd');
+  // Fill form values safely
+  const fields={mp_name:p.name,mp_cat:p.cat,mp_emoji:p.emoji||'',mp_price:p.price,mp_old:p.old,mp_stock:p.stock,mp_rating:p.rating,mp_desc:p.desc||'',mp_video:p.video||''};
+  Object.entries(fields).forEach(([id,val])=>{ const el=byId(id); if(el) el.value=val; });
+  const mpW=byId('mp_warranty'); if(mpW) mpW.value=p.warranty||'1 Year';
+  const mpImg=byId('mp_img'); if(mpImg) mpImg.value=p.img||'';
+  const mpTitle=byId('mProdTitle'); if(mpTitle) mpTitle.textContent='✏️ Edit Product';
+  populateCatSelect('mp_cat');
+  const mpCat=byId('mp_cat'); if(mpCat) mpCat.value=p.cat;
+  om('mProd');
 }
 function deleteSellerProd(pid){
-  const p=PRODS.find(x=>x.id===pid);if(!p||p.sellerId!==loggedSeller.id){toast('Not your product!');return;}
+  if(!loggedSeller){return;}
+  const p=PRODS.find(x=>x.id===pid);
+  if(!p||p.sellerId!==loggedSeller.id){toast('Not your product!');return;}
   if(!confirm('Delete "'+p.name+'"?'))return;
-  PRODS.splice(PRODS.indexOf(p),1);saveProdsToFirestore();toast('Deleted!');renderSellerDashboard();
+  PRODS.splice(PRODS.indexOf(p),1);
+  deleteProdFromFirestore(pid);
+  toast('🗑️ Product deleted!');
+  renderProds();
+  renderSellerDashboard();
 }
 function renderAdminSellers(el){
   const pending=SELLERS.filter(s=>s.status==='Pending');
@@ -3952,18 +4048,98 @@ function switchChatTab(tab){
 }
 function quickAI(msg){const inp=document.getElementById('aiInput');if(inp){inp.value=msg;sendAIMessage();}}
 function addAIMsg(text,type){const msgs=document.getElementById('aiMessages');if(!msgs)return null;const div=document.createElement('div');div.className='aiMsg '+type;div.textContent=text;msgs.appendChild(div);msgs.scrollTop=msgs.scrollHeight;return div;}
+let waitingForConnect = false;
+
 async function sendAIMessage(){
   const inp=document.getElementById('aiInput');if(!inp)return;
   const msg=inp.value.trim();if(!msg)return;inp.value='';
   addAIMsg(msg,'user');aiChatHistory.push({role:'user',content:msg});
+
+  // Handle "connect" response
+  if(waitingForConnect){
+    const m=msg.toLowerCase();
+    if(m.includes('yes')||m.includes('ha')||m.includes('ok')||m.includes('sure')){
+      waitingForConnect=false;
+      showConnectOptions();
+      return;
+    } else if(m.includes('no')||m.includes('nai')||m.includes('nahi')){
+      waitingForConnect=false;
+      addAIMsg('Okay! Feel free to ask anything else. 😊','bot');
+      return;
+    }
+  }
+
   const typingEl=addAIMsg('typing...','typing');
+
+  // Build rich context with products and orders
+  const prodList=PRODS.slice(0,15).map(p=>`${p.name}: ${SETTINGS.currencySymbol} ${p.price.toLocaleString()} (${p.cat}, ${p.stock} in stock)`).join('; ');
+  const cats=[...new Set(PRODS.map(p=>p.cat))].join(', ');
+  let orderInfo='';
+  if(loggedCust){
+    const myOrders=ORDERS.filter(o=>o.email===loggedCust.email||o.customer===loggedCust.name);
+    if(myOrders.length) orderInfo=`Customer's orders: ${myOrders.slice(0,3).map(o=>`${o.id}(${o.status})`).join(', ')}.`;
+  }
+
   try{
-    const sys=`You are a helpful AI for "${SETTINGS.storeName||'Kharel Furniture'}" in Nepal. Phone: ${SETTINGS.phone||'N/A'}. Free delivery over Rs.${SETTINGS.freeDelivery||5000}. Returns: ${SETTINGS.returnDays||7} days. Reply under 80 words. Match language (Nepali/English).`;
-    const resp=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({model:'claude-sonnet-4-6',max_tokens:200,system:sys,messages:aiChatHistory.slice(-8)})});
+    const sys=`You are a helpful AI assistant for "${SETTINGS.storeName||'Kharel Furniture'}" in Nepal.
+Store info: Phone: ${SETTINGS.phone||'N/A'}, Email: ${SETTINGS.email||'N/A'}.
+Free delivery over Rs.${SETTINGS.freeDelivery||5000}. Standard delivery: Rs.${SETTINGS.stdDelivery||200}.
+Return policy: ${SETTINGS.returnDays||7} days. VAT: ${SETTINGS.vat||13}%.
+Categories: ${cats}.
+Featured products: ${prodList}.
+${orderInfo}
+Payment methods: Cash on Delivery, eSewa, Khalti, Credit/Debit Card, Installment EMI (3/6/12 months).
+How to order: Browse products → Add to cart → Checkout → Fill details → Place order.
+
+Rules:
+- Reply under 100 words
+- Match language (Nepali/English) 
+- If customer asks about specific product price or availability, answer from the product list
+- If customer asks about their order status, use their order info
+- If customer needs more help (complex queries, complaints, custom orders), say: "Would you like to connect with our team for more help? (yes/no)"
+- Never make up prices or info not in context`;
+
+    const resp=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({model:'claude-sonnet-4-6',max_tokens:250,system:sys,messages:aiChatHistory.slice(-10)})});
     const data=await resp.json();typingEl.remove();
     const reply=data.content&&data.content[0]?data.content[0].text:getAIFallback(msg);
     addAIMsg(reply,'bot');aiChatHistory.push({role:'assistant',content:reply});
-  }catch(e){typingEl.remove();addAIMsg(getAIFallback(msg),'bot');}
+
+    // Check if AI suggests connecting
+    if(reply.toLowerCase().includes('connect with our team')||reply.toLowerCase().includes('yes/no')){
+      waitingForConnect=true;
+    }
+  }catch(e){
+    typingEl.remove();
+    const fb=getAIFallback(msg);
+    addAIMsg(fb,'bot');
+    aiChatHistory.push({role:'assistant',content:fb});
+    // Check fallback connect trigger
+    if(fb.toLowerCase().includes('connect')){waitingForConnect=true;}
+  }
+}
+
+function showConnectOptions(){
+  const msgs=document.getElementById('aiMessages');
+  if(!msgs) return;
+  const div=document.createElement('div');
+  div.style.cssText='padding:8px 0;display:flex;flex-direction:column;gap:6px;align-self:flex-start;width:100%';
+  div.innerHTML=`
+    <div class="aiMsg bot" style="margin-bottom:6px">How would you like to connect? 👇</div>
+    <button class="chatOpt" style="background:#25d366;color:#fff;border:none" onclick="openWhatsApp();toggleChat()">
+      💬 WhatsApp Chat
+    </button>
+    <button class="chatOpt" style="background:#1a237e;color:#fff;border:none" onclick="openContactPage();toggleChat()">
+      📧 Send Email / Message
+    </button>
+    <button class="chatOpt" style="background:#ff6f00;color:#fff;border:none" onclick="callUs();toggleChat()">
+      📞 Call Us
+    </button>
+    <button class="chatOpt" onclick="addAIMsg('Chat ended. Thank you!','bot');this.parentElement.remove()">
+      ✕ End Chat
+    </button>
+  `;
+  msgs.appendChild(div);
+  msgs.scrollTop=msgs.scrollHeight;
 }
 function getAIFallback(msg){
   const m=msg.toLowerCase();
@@ -4074,14 +4250,15 @@ init();
   <div id="compareTable"></div>
   <button onclick="document.getElementById('mCompare').style.display='none'" class="btn red" style="margin-top:14px">Close</button>
 </div></div>
-<div id="mTrack" class="overlay" style="display:none"><div class="mbox">
-  <div style="font-size:16px;font-weight:800;margin-bottom:14px">📦 Track Your Order</div>
+<div id="mTrack" class="overlay" style="display:none"><div class="mbox" style="max-width:550px">
+  <div style="font-size:16px;font-weight:800;margin-bottom:4px" id="trackModalTitle">📦 Track Your Order</div>
+  <div style="font-size:12px;color:#888;margin-bottom:12px" id="trackModalSub">Enter your Order ID to see status</div>
   <div style="display:flex;gap:8px;margin-bottom:14px">
-    <input type="text" class="inpf" id="trackInp" placeholder="Order ID (e.g. ORD-1)" style="flex:1">
-    <button onclick="doTrackOrder()" class="btn red" style="padding:10px 16px">Track</button>
+    <input type="text" class="inpf" id="trackInp" placeholder="Order ID (e.g. ORD-1 or just 1)" style="flex:1" onkeydown="if(event.key==='Enter')doTrackOrder()">
+    <button onclick="doTrackOrder()" class="btn red" style="padding:10px 16px">Search</button>
   </div>
-  <div id="trackResult"></div>
-  <button onclick="document.getElementById('mTrack').style.display='none'" class="btn" style="margin-top:14px;background:#eee;color:#333">Close</button>
+  <div id="trackResult" style="max-height:400px;overflow-y:auto"></div>
+  <button onclick="document.getElementById('mTrack').style.display='none'" class="btn" style="margin-top:14px;background:#eee;color:#333;width:100%">Close</button>
 </div></div>
 <div id="mReview" class="overlay" style="display:none"><div class="mbox">
   <div style="font-size:16px;font-weight:800;margin-bottom:4px">⭐ Write a Review</div>
