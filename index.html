@@ -1350,10 +1350,7 @@ function renderProds(){
         <button onclick="event.stopPropagation();toggleCompare(${p.id})" style="flex:1;padding:4px;border:1px solid #c5cae9;background:#e8eaf6;color:#3949ab;border-radius:4px;font-size:10px;cursor:pointer">⚖️ Compare</button>
         <button onclick="event.stopPropagation();openReview(${p.id})" style="flex:1;padding:4px;border:1px solid #ffe0b2;background:#fff3e0;color:#e65100;border-radius:4px;font-size:10px;cursor:pointer">⭐ Review</button>
       </div>
-      <div style="display:flex;gap:5px;padding:0 10px 8px">
-        <button onclick="event.stopPropagation();toggleCompare(${p.id})" style="flex:1;padding:4px;border:1px solid #c5cae9;background:#e8eaf6;color:#3949ab;border-radius:4px;font-size:10px;cursor:pointer">⚖️ Compare</button>
-        <button onclick="event.stopPropagation();openReview(${p.id})" style="flex:1;padding:4px;border:1px solid #ffe0b2;background:#fff3e0;color:#e65100;border-radius:4px;font-size:10px;cursor:pointer">⭐ Review</button>
-      </div>
+    </div>
     </div>
   </div>`).join('');
 }
@@ -1603,8 +1600,7 @@ function renderAcct(){
           <button class="mbtn red" onclick="custLogin()">Sign In</button>
           <button class="mbtn outline" style="margin-top:8px" onclick="showRegister()">Create New Account</button>
           <button style="background:none;border:none;color:#1a237e;font-size:12px;margin-top:8px;width:100%;cursor:pointer;text-decoration:underline" onclick="openPasswordReset()">🔑 Forgot password?</button>
-          <div style="border-top:1px solid #eee;margin-top:12px;padding-top:12px"><button class="mbtn" style="background:#1a237e;color:#fff" onclick="showSellerLogin()">🏪 Seller Login / Register</button></div>
-          <div style="border-top:1px solid #eee;margin-top:12px;padding-top:12px"><button class="mbtn" style="background:#1a237e;color:#fff" onclick="showSellerLogin()">🏪 Seller Login / Register</button></div>
+       <div style="border-top:1px solid #eee;margin-top:12px;padding-top:12px"><button class="mbtn" style="background:#1a237e;color:#fff" onclick="showSellerLogin()">🏪 Seller Login / Register</button></div>
         </div>
         <div id="acctRegister" class="hidden">
           <div class="mfield"><label>Full Name *</label><input id="acName" placeholder="Your name"></div>
@@ -1631,18 +1627,9 @@ function renderAcct(){
           </div>
         </div>
       </div>
-      <div class="panel" style="padding:16px">
-        <div style="font-weight:700;margin-bottom:12px">Recent Orders</div>
-        ${(loggedCust?ORDERS.filter(o=>o.email===loggedCust.email||o.customer===loggedCust.name):ORDERS).slice(0,5).map(o=>{
+           ${(loggedCust?ORDERS.filter(o=>o.email===loggedCust.email||o.customer===loggedCust.name):ORDERS).slice(0,5).map(o=>{
           const c={Delivered:'#2e7d32',Processing:'#e65100',Shipped:'#0d47a1',Pending:'#795548',Cancelled:'#c62828'};
-          return `<div style="display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:1px solid #f5f5f5;font-size:13px;flex-wrap:wrap;gap:4px">
-            <span style="font-weight:700;color:#0d47a1">${o.id}</span>
-            <span style="color:#666">${o.date}</span>
-            <span style="font-weight:700;color:#c62828">${SETTINGS.currencySymbol} ${o.total.toLocaleString()}</span>
-            <span class="pill" style="background:${c[o.status]||'#888'}22;color:${c[o.status]||'#888'}">${o.status}</span>
-            <button class="btn blue sm" onclick="openInvoice('${o.id}')" title="Download PDF">🧾</button>
-            <button class="btn green sm" onclick="shareInvoiceWhatsApp('${o.id}')" title="Share via WhatsApp">📱</button>
-          </div>`;}).join('')}
+          return `      </div>`;}).join('')}
       </div>
     </div>`;
   if(loggedCust){
