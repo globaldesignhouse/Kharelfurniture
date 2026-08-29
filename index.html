@@ -526,6 +526,7 @@ img{max-width:100%}
         <div class="smitem" onclick="aTab('Leaves')">📝 Leave Requests</div>
         <div class="smitem" onclick="aTab('FlashSale')">⚡ Flash Sale</div>
         <div class="smitem" onclick="aTab('Offers')">🏷️ Offers</div>
+        <div class="smitem" onclick="aTab('Coupons')">🎟️ Coupons</div>
         <div class="smitem" onclick="aTab('Categories')">📂 Categories</div>
         <div class="smitem" onclick="aTab('Sellers')">🏪 Sellers</div>
         <div class="smitem" onclick="openAdminPassReset()">🔑 Reset Password</div>
@@ -880,6 +881,31 @@ img{max-width:100%}
     </div>
     <div id="mOfferErr" class="merr hidden"></div>
     <button class="mbtn red" onclick="saveOffer()">Save Offer</button>
+  </div>
+</div>
+
+<div id="mCoupon" class="overlay hidden">
+  <div class="modal">
+    <button class="mclose" onclick="cm('mCoupon')">×</button>
+    <h3 id="mCouponTitle">🎟️ Create Coupon</h3>
+    <div class="mfield"><label>Coupon Code *</label><input id="cp_code" placeholder="e.g. WELCOME10" style="text-transform:uppercase"></div>
+    <div class="mfield"><label>Description</label><input id="cp_desc" placeholder="e.g. 10% off your first order"></div>
+    <div class="fg">
+      <div><label>Discount Type *</label>
+        <select id="cp_type"><option value="percent">Percentage (%)</option><option value="flat">Flat Amount</option></select>
+      </div>
+      <div><label>Discount Value *</label><input id="cp_value" type="number" min="1" placeholder="e.g. 10"></div>
+    </div>
+    <div class="fg">
+      <div><label>Min Order Amount</label><input id="cp_minorder" type="number" min="0" placeholder="Optional"></div>
+      <div><label>Expiry Date *</label><input id="cp_expiry" type="date"></div>
+    </div>
+    <div class="mfield" id="cp_scope_row"><label>Applies To</label>
+      <select id="cp_scope"><option value="">🌐 Global (All / Storewide)</option></select>
+    </div>
+    <div style="font-size:11px;color:#888;margin-bottom:10px">⏳ The coupon stops working automatically after the expiry date, and each customer (by email) can redeem it only once.</div>
+    <div id="mCouponErr" class="merr hidden"></div>
+    <button class="mbtn red" onclick="saveCoupon()">Save Coupon</button>
   </div>
 </div>
 
@@ -1381,6 +1407,7 @@ let LEAVES=[];
 let cart={},wish=new Set();
 let currCat='all',loggedEmp=null,loggedCust=null,loggedAdmin=null,lastOrderId=null;
 let editProdId=null,editEmpId=null,editOfferId=null,editCatId=null,updOrdId=null,replyTktId=null,cancelOrdId=null;
+let editCouponId=null,couponModalCtx='admin';
 let DAYEND={};
 let nextPid=21,nextOid=1,nextOfid=5;
 let curATab='Overview',curETab='Orders';
@@ -1890,7 +1917,19 @@ function placeOrder(){
   if(!ent.length){se('coErr','Your cart is empty');errEl.classList.remove('hidden');return;}
 
   let sub=0;
-  ent.forEach(([pid,qty])=>{const p=PRODS.find(x=>x.id==pid);if(p){sub+=p.price*qty;p.stock=Math.max(0,p.stock-qty);}});
+  ent.forEach(([pid,qty])=>{const p=PRODS.find(x=>x.id==pid);if(p)sub+=p.price*qty;});
+
+  // Final coupon validation (catches guest checkouts whose email wasn't known when the coupon was applied)
+  if(appliedCoupon){
+    const c=COUPONS.find(x=>x.code===appliedCoupon.code);
+    const key=(email||'').trim().toLowerCase();
+    if(!c||c.active===false){se('coErr','⚠️ This coupon is no longer available.');errEl.classList.remove('hidden');appliedCoupon=null;return;}
+    if(isCouponExpired(c)){se('coErr','⚠️ This coupon has expired.');errEl.classList.remove('hidden');appliedCoupon=null;return;}
+    if(key&&(c.usedBy||[]).includes(key)){se('coErr','❌ Coupon code already used. Try other code.');errEl.classList.remove('hidden');return;}
+    if(c.minOrder&&sub<c.minOrder){se('coErr','⚠️ Minimum order of '+SETTINGS.currencySymbol+' '+c.minOrder.toLocaleString()+' required for this coupon.');errEl.classList.remove('hidden');return;}
+  }
+
+  ent.forEach(([pid,qty])=>{const p=PRODS.find(x=>x.id==pid);if(p)p.stock=Math.max(0,p.stock-qty);});
   const ship=sub>=SETTINGS.freeDelivery?0:SETTINGS.stdDelivery,vat=Math.round(sub*SETTINGS.vat/100);
   const oid='ORD-'+nextOid++;
   const couponDisc=typeof getCouponDiscount==='function'?getCouponDiscount(sub):0;
@@ -1933,6 +1972,17 @@ function placeOrder(){
   const ex=CUSTS.find(c=>c.email===email);
   if(ex){ex.orders++;ex.spent+=sub+ship+vat;saveCustToFirestore(ex);}
   else{const newCust={id:'C'+CUSTS.length+1,name,email,phone,orders:1,spent:sub+ship+vat,joined:'Aug 2026',address:addr,pass:''};CUSTS.push(newCust);saveCustToFirestore(newCust);}
+  if(appliedCoupon){
+    const c=COUPONS.find(x=>x.code===appliedCoupon.code);
+    const key=(email||'').trim().toLowerCase();
+    if(c){
+      if(!c.usedBy)c.usedBy=[];
+      if(key&&!c.usedBy.includes(key))c.usedBy.push(key);
+      c.used=(c.used||0)+1;
+      saveCoupons();
+    }
+    appliedCoupon=null;
+  }
   cart={};updBadges();cm('mCheckout');
   lastOrderId=oid;
   byId('confId').textContent=oid;showPg('confirm');
@@ -2858,6 +2908,156 @@ function offerRows(){
         <button class="btn blue sm" onclick="editOffer('${o.id}')" style="margin-right:4px">✏️</button>
         <button class="btn red sm" onclick="delOffer('${o.id}')">🗑️</button>
       </td></tr>`;}).join('');
+}
+
+function renderAdminCoupons(el){
+  el.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;flex-wrap:wrap;gap:8px">
+    <div class="dtitle" style="margin:0">🎟️ Coupons (${COUPONS.length})</div>
+    <button class="btn red" onclick="openAddCoupon('admin')">+ New Coupon</button>
+  </div>
+  <div style="font-size:11px;color:#888;margin-bottom:10px">Coupons created by sellers appear here too — admin can edit, disable, or delete any coupon storewide.</div>
+  <div class="panel"><div style="overflow-x:auto"><table>
+    <thead><tr><th>Code</th><th>Description</th><th>Discount</th><th>Min Order</th><th>Expiry</th><th>Scope</th><th>Used</th><th>Status</th><th>Actions</th></tr></thead>
+    <tbody id="couponTB">${couponRows('admin')}</tbody>
+  </table></div></div>`;
+}
+function couponStatus(c){
+  if(c.active===false)return 'Disabled';
+  if(isCouponExpired(c))return 'Expired';
+  return 'Active';
+}
+function couponScopeLabel(c){
+  if(!c.sellerId)return '🌐 Global';
+  const s=(typeof SELLERS!=='undefined'?SELLERS:[]).find(x=>x.id===c.sellerId);
+  return s?('🏪 '+s.name):'🏪 Seller';
+}
+function couponRows(ctx){
+  const list=ctx==='seller'&&loggedSeller?COUPONS.filter(c=>c.sellerId===loggedSeller.id):COUPONS;
+  if(!list.length)return `<tr><td colspan="9" style="text-align:center;padding:20px;color:#999">No coupons yet.</td></tr>`;
+  const cCol={Active:'#2e7d32',Expired:'#999',Disabled:'#c62828'};
+  return list.map(c=>{
+    const st=couponStatus(c);
+    return `<tr><td><code style="background:#f5f5f5;padding:2px 6px;border-radius:4px;font-size:11px;font-weight:700">${c.code}</code></td>
+      <td style="font-size:12px">${c.desc||'—'}</td>
+      <td style="color:#c62828;font-weight:700">${c.type==='flat'?(SETTINGS.currencySymbol+' '+c.value):c.value+'%'}</td>
+      <td style="color:#666">${c.minOrder?SETTINGS.currencySymbol+' '+c.minOrder:'—'}</td>
+      <td style="color:#666">${c.expiry||'—'}</td>
+      <td style="font-size:11px;color:#666">${couponScopeLabel(c)}</td>
+      <td>${(c.usedBy||[]).length}</td>
+      <td><span class="pill" style="background:${(cCol[st]||'#888')}22;color:${cCol[st]||'#888'}">${st}</span></td>
+      <td style="white-space:nowrap">
+        <button class="btn blue sm" onclick="${ctx==='seller'?`editSellerCoupon('${c.id}')`:`editCoupon('${c.id}','admin')`}" style="margin-right:4px">✏️</button>
+        <button class="btn ${c.active===false?'green':'gray'} sm" onclick="${ctx==='seller'?`toggleSellerCoupon('${c.id}')`:`toggleCouponActive('${c.id}','admin')`}" style="margin-right:4px">${c.active===false?'▶️':'⏸️'}</button>
+        <button class="btn red sm" onclick="${ctx==='seller'?`delSellerCoupon('${c.id}')`:`delCoupon('${c.id}','admin')`}">🗑️</button>
+      </td></tr>`;
+  }).join('');
+}
+
+// ─── COUPON CRUD ───
+function openAddCoupon(ctx){
+  editCouponId=null;couponModalCtx=ctx||'admin';
+  clearF(['cp_code','cp_desc','cp_value','cp_minorder','cp_expiry']);
+  const typeEl=byId('cp_type');if(typeEl)typeEl.value='percent';
+  const scopeRow=byId('cp_scope_row');
+  if(couponModalCtx==='seller'){
+    if(!loggedSeller){toast('Please sign in as a seller first.');return;}
+    if(scopeRow)scopeRow.classList.add('hidden');
+  }else{
+    if(scopeRow)scopeRow.classList.remove('hidden');
+    populateCouponSellerSelect();
+    const sc=byId('cp_scope');if(sc)sc.value='';
+  }
+  byId('mCouponTitle').textContent='🎟️ New Coupon';
+  byId('mCouponErr').classList.add('hidden');
+  om('mCoupon');
+}
+function populateCouponSellerSelect(){
+  const sel=byId('cp_scope');if(!sel)return;
+  const approved=(typeof SELLERS!=='undefined'?SELLERS:[]).filter(s=>s.status==='Approved');
+  sel.innerHTML='<option value="">🌐 Global (All / Storewide)</option>'+approved.map(s=>`<option value="${s.id}">🏪 ${s.name}</option>`).join('');
+}
+function editCoupon(cid,ctx){
+  const c=COUPONS.find(x=>x.id===cid);if(!c)return;
+  editCouponId=cid;couponModalCtx=ctx||'admin';
+  sv({cp_code:c.code,cp_desc:c.desc||'',cp_value:c.value,cp_minorder:c.minOrder||'',cp_expiry:c.expiry||''});
+  const typeEl=byId('cp_type');if(typeEl)typeEl.value=c.type||'percent';
+  const scopeRow=byId('cp_scope_row');
+  if(couponModalCtx==='seller'){
+    if(scopeRow)scopeRow.classList.add('hidden');
+  }else{
+    if(scopeRow)scopeRow.classList.remove('hidden');
+    populateCouponSellerSelect();
+    const sc=byId('cp_scope');if(sc)sc.value=c.sellerId||'';
+  }
+  byId('mCouponTitle').textContent='✏️ Edit Coupon';
+  byId('mCouponErr').classList.add('hidden');
+  om('mCoupon');
+}
+function editSellerCoupon(cid){
+  const c=COUPONS.find(x=>x.id===cid);
+  if(!c||!loggedSeller||c.sellerId!==loggedSeller.id){toast('Not your coupon!');return;}
+  editCoupon(cid,'seller');
+}
+function saveCoupon(){
+  const code=gv('cp_code').toUpperCase();
+  const desc=gv('cp_desc');
+  const type=byId('cp_type')?byId('cp_type').value:'percent';
+  const value=parseFloat(gv('cp_value'));
+  const minOrder=parseFloat(gv('cp_minorder'))||0;
+  const expiry=gv('cp_expiry');
+  byId('mCouponErr').classList.add('hidden');
+  if(!code){se('mCouponErr','Coupon code is required');return;}
+  if(!/^[A-Z0-9_-]{3,20}$/.test(code)){se('mCouponErr','Code must be 3-20 letters/numbers (no spaces)');return;}
+  if(!value||value<=0){se('mCouponErr','Enter a valid discount value');return;}
+  if(type==='percent'&&value>100){se('mCouponErr','Percentage discount cannot exceed 100');return;}
+  if(!expiry){se('mCouponErr','Expiry date is required — coupons must be time-limited');return;}
+  if(expiry<couponTodayStr()){se('mCouponErr','Expiry date cannot be in the past');return;}
+  const dupe=COUPONS.find(x=>x.code===code&&x.id!==editCouponId);
+  if(dupe){se('mCouponErr','This coupon code already exists — choose a different one');return;}
+
+  let sellerId='';
+  if(couponModalCtx==='seller'){
+    if(!loggedSeller){se('mCouponErr','Seller session expired — please sign in again');return;}
+    sellerId=loggedSeller.id;
+  }else{
+    sellerId=byId('cp_scope')?byId('cp_scope').value:'';
+  }
+
+  if(editCouponId){
+    const c=COUPONS.find(x=>x.id===editCouponId);
+    if(couponModalCtx==='seller'&&(!c||c.sellerId!==loggedSeller.id)){toast('Not your coupon!');return;}
+    Object.assign(c,{code,desc,type,value,minOrder,expiry,sellerId});
+    toast('✅ Coupon updated!');
+  }else{
+    const newCoupon={id:'CPN-'+Date.now(),code,desc,type,value,minOrder,expiry,sellerId,active:true,used:0,usedBy:[],createdAt:new Date().toISOString()};
+    COUPONS.push(newCoupon);
+    toast('✅ Coupon created!');
+  }
+  saveCoupons();
+  cm('mCoupon');
+  if(couponModalCtx==='seller'){renderSellerDashboard();}else{renderAdmin('Coupons');}
+}
+function delCoupon(cid,ctx){
+  if(!confirm('Delete this coupon? This cannot be undone.'))return;
+  COUPONS=COUPONS.filter(x=>x.id!==cid);
+  saveCoupons();toast('🗑️ Coupon deleted');
+  if(ctx==='seller'){renderSellerDashboard();}else{renderAdmin('Coupons');}
+}
+function delSellerCoupon(cid){
+  const c=COUPONS.find(x=>x.id===cid);
+  if(!c||!loggedSeller||c.sellerId!==loggedSeller.id){toast('Not your coupon!');return;}
+  delCoupon(cid,'seller');
+}
+function toggleCouponActive(cid,ctx){
+  const c=COUPONS.find(x=>x.id===cid);if(!c)return;
+  c.active=c.active===false?true:false;
+  saveCoupons();toast(c.active?'✅ Coupon enabled':'⏸️ Coupon disabled');
+  if(ctx==='seller'){renderSellerDashboard();}else{renderAdmin('Coupons');}
+}
+function toggleSellerCoupon(cid){
+  const c=COUPONS.find(x=>x.id===cid);
+  if(!c||!loggedSeller||c.sellerId!==loggedSeller.id){toast('Not your coupon!');return;}
+  toggleCouponActive(cid,'seller');
 }
 
 function renderAdminCategories(el){
@@ -4363,6 +4563,41 @@ function listenSellersRealtime(){
     if(doc.exists&&doc.data()&&doc.data().data){try{SELLERS=JSON.parse(doc.data().data);localStorage.setItem('kf_sellers',JSON.stringify(SELLERS));}catch(e){}}
   });
 }
+
+// ── COUPONS ──
+// Coupon shape: {id,code,desc,type:'percent'|'flat',value,minOrder,expiry,sellerId('' = global/admin),active,used,usedBy:[emails],createdAt}
+let COUPONS=JSON.parse(localStorage.getItem('kf_coupons')||'[]');
+function saveCoupons(){
+  localStorage.setItem('kf_coupons',JSON.stringify(COUPONS));
+  if(typeof db!=='undefined')db.collection('settings').doc('coupons').set({data:JSON.stringify(COUPONS)})
+    .catch(err=>console.error('Firestore coupon save error:',err));
+}
+function cartSubtotal(){
+  let sub=0;
+  Object.entries(cart).forEach(([pid,qty])=>{const p=PRODS.find(x=>x.id==pid);if(p)sub+=p.price*qty;});
+  return sub;
+}
+function currentCustomerKey(){
+  const email=(loggedCust&&loggedCust.email)||(byId('coEmail')?byId('coEmail').value:'')||'';
+  return email.trim().toLowerCase();
+}
+// Local YYYY-MM-DD string (matches the <input type="date"> value format) — comparing
+// these as plain strings avoids the timezone bugs that come from re-parsing date-only
+// strings with `new Date(...)`, which can shift the day by ±1 depending on the browser's
+// local timezone offset and make a still-valid coupon look expired (or vice-versa).
+function couponTodayStr(){
+  const d=new Date();
+  return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+}
+function isCouponExpired(c){
+  return !!(c.expiry&&c.expiry<couponTodayStr());
+}
+function getCouponDiscount(sub){
+  if(!appliedCoupon)return 0;
+  if(appliedCoupon.minOrder&&sub<appliedCoupon.minOrder)return 0;
+  const disc=appliedCoupon.type==='flat'?(Number(appliedCoupon.value)||0):Math.round(sub*(Number(appliedCoupon.value)||0)/100);
+  return Math.max(0,Math.min(disc,sub));
+}
 function showSellerLogin(){document.getElementById('mSellerLogin').style.display='flex';}
 function showSellerRegForm(){document.getElementById('sellerLoginForm').style.display='none';document.getElementById('sellerRegForm').style.display='block';}
 function doSellerLogin(){
@@ -4468,7 +4703,38 @@ function renderSellerDashboard(){
           <button onclick="event.stopPropagation();deleteSellerLogo('${l.id}')" style="margin-top:3px;background:none;border:none;color:#c62828;font-size:9px;cursor:pointer">🗑️ Delete</button>
         </div>`).join('')}
       </div>`:'<div style="color:#999;font-size:12px;text-align:center;padding:10px;background:#f9f9f9;border-radius:8px">No logos uploaded yet</div>'}
+    </div>
+    <div class="panel" style="padding:16px;margin-top:16px;background:#fff;border-radius:10px;border:1px solid #eee">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:8px">
+        <div style="font-weight:700;font-size:13px">🎟️ My Coupons</div>
+        <button class="btn red" style="padding:6px 12px;font-size:12px" onclick="openAddCoupon('seller')">+ New Coupon</button>
+      </div>
+      <div style="font-size:11px;color:#888;margin-bottom:12px">Create time-limited coupon codes for your own products. Each customer (by email) can use a given code only once.</div>
+      <div style="overflow-x:auto"><table>
+        <thead><tr><th>Code</th><th>Description</th><th>Discount</th><th>Min Order</th><th>Expiry</th><th>Used</th><th>Status</th><th>Actions</th></tr></thead>
+        <tbody>${sellerCouponRows(s.id)}</tbody>
+      </table></div>
     </div>`;
+}
+function sellerCouponRows(sellerId){
+  const list=COUPONS.filter(c=>c.sellerId===sellerId);
+  if(!list.length)return `<tr><td colspan="8" style="text-align:center;padding:16px;color:#999">No coupons yet. Create one to offer your buyers a discount.</td></tr>`;
+  const cCol={Active:'#2e7d32',Expired:'#999',Disabled:'#c62828'};
+  return list.map(c=>{
+    const st=couponStatus(c);
+    return `<tr><td><code style="background:#f5f5f5;padding:2px 6px;border-radius:4px;font-size:11px;font-weight:700">${c.code}</code></td>
+      <td style="font-size:12px">${c.desc||'—'}</td>
+      <td style="color:#c62828;font-weight:700">${c.type==='flat'?(SETTINGS.currencySymbol+' '+c.value):c.value+'%'}</td>
+      <td style="color:#666">${c.minOrder?SETTINGS.currencySymbol+' '+c.minOrder:'—'}</td>
+      <td style="color:#666">${c.expiry||'—'}</td>
+      <td>${(c.usedBy||[]).length}</td>
+      <td><span class="pill" style="background:${(cCol[st]||'#888')}22;color:${cCol[st]||'#888'}">${st}</span></td>
+      <td style="white-space:nowrap">
+        <button class="btn blue sm" onclick="editSellerCoupon('${c.id}')" style="margin-right:4px">✏️</button>
+        <button class="btn ${c.active===false?'green':'gray'} sm" onclick="toggleSellerCoupon('${c.id}')" style="margin-right:4px">${c.active===false?'▶️':'⏸️'}</button>
+        <button class="btn red sm" onclick="delSellerCoupon('${c.id}')">🗑️</button>
+      </td></tr>`;
+  }).join('');
 }
 function uploadSellerLogo(){
   const s=loggedSeller;if(!s)return;
@@ -4770,10 +5036,15 @@ function applyCoupon(){
   const code=(document.getElementById('couponInp')||{}).value?.trim().toUpperCase();
   const msg=document.getElementById('couponMsg');
   if(!code){if(msg)msg.innerHTML='<span style="color:#c62828">Enter a code first.</span>';return;}
-  const c=COUPONS.find(x=>x.code===code&&x.active);
-  if(!c){if(msg)msg.innerHTML='<span style="color:#c62828">❌ Invalid or expired coupon.</span>';appliedCoupon=null;return;}
+  const c=COUPONS.find(x=>x.code===code);
+  if(!c||c.active===false){if(msg)msg.innerHTML='<span style="color:#c62828">❌ Invalid coupon code.</span>';appliedCoupon=null;return;}
+  if(isCouponExpired(c)){if(msg)msg.innerHTML='<span style="color:#c62828">❌ This coupon has expired.</span>';appliedCoupon=null;return;}
+  const key=currentCustomerKey();
+  if(key&&(c.usedBy||[]).includes(key)){if(msg)msg.innerHTML='<span style="color:#c62828">❌ Coupon code already used. Try other code.</span>';appliedCoupon=null;return;}
+  const sub=cartSubtotal();
+  if(c.minOrder&&sub<c.minOrder){if(msg)msg.innerHTML='<span style="color:#c62828">❌ Minimum order of '+SETTINGS.currencySymbol+' '+c.minOrder.toLocaleString()+' required for this coupon.</span>';appliedCoupon=null;return;}
   appliedCoupon={...c};
-  if(msg)msg.innerHTML='<span style="color:#2e7d32">✅ '+c.desc+'</span>';
+  if(msg)msg.innerHTML='<span style="color:#2e7d32">✅ '+(c.desc||'Coupon applied!')+'</span>';
   renderCart();
 }
 function removeCoupon(){
@@ -4786,8 +5057,21 @@ function removeCoupon(){
 function listenCouponsRealtime(){
   if(typeof db==='undefined')return;
   db.collection('settings').doc('coupons').onSnapshot(doc=>{
-    if(doc.exists&&doc.data()&&doc.data().data){try{COUPONS=JSON.parse(doc.data().data);localStorage.setItem('kf_coupons',JSON.stringify(COUPONS));}catch(e){}}
-  });
+    if(doc.exists&&doc.data()&&doc.data().data){
+      try{
+        const serverCoupons=JSON.parse(doc.data().data);
+        // Merge by id instead of blind-replacing: a coupon that was just created
+        // locally but hasn't finished round-tripping to Firestore yet (or whose
+        // write got blocked) must NOT disappear just because an older server
+        // snapshot arrives on page load/refresh.
+        const byId={};
+        COUPONS.forEach(c=>{byId[c.id]=c;});
+        serverCoupons.forEach(c=>{byId[c.id]=c;});
+        COUPONS=Object.values(byId);
+        localStorage.setItem('kf_coupons',JSON.stringify(COUPONS));
+      }catch(e){}
+    }
+  },err=>console.error('Firestore coupons listen error:',err));
 }
 
 init();
