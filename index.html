@@ -1387,20 +1387,12 @@ function openDetail(pid){
         <button onclick="addCartD(${p.id},true)" class="btn orange" style="padding:11px 20px;font-size:14px">⚡ Buy Now</button>
         <button onclick="toggleWish(${p.id})" id="dwb${p.id}" style="padding:11px 14px;border:1px solid #ddd;background:#fff;border-radius:5px;font-size:16px;cursor:pointer">${wish.has(p.id)?'❤️':'🤍'}</button>
       </div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
-        <button onclick="toggleCompare(${p.id});toast('Added to compare!')" style="padding:7px 12px;border:1px solid #1a237e;background:#e8eaf6;color:#1a237e;border-radius:5px;font-size:12px;cursor:pointer;font-weight:600">⚖️ Compare</button>
-        <button onclick="openReview(${p.id})" style="padding:7px 12px;border:1px solid #ff6f00;background:#fff3e0;color:#e65100;border-radius:5px;font-size:12px;cursor:pointer;font-weight:600">⭐ Write Review</button>
-      </div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
+     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
         <button onclick="toggleCompare(${p.id})" style="padding:7px 12px;border:1px solid #1a237e;background:#e8eaf6;color:#1a237e;border-radius:6px;font-size:12px;cursor:pointer;font-weight:600">⚖️ Compare</button>
         <button onclick="openReview(${p.id})" style="padding:7px 12px;border:1px solid #ff6f00;background:#fff3e0;color:#e65100;border-radius:6px;font-size:12px;cursor:pointer;font-weight:600">⭐ Write Review</button>
       </div>
       <div style="border-top:1px solid #eee;padding-top:12px;font-size:13px;color:#555;line-height:1.6"><strong>Description:</strong><br>${p.desc||'No description available.'}</div>
-      <div style="border-top:1px solid #eee;padding-top:14px;margin-top:14px">
-        <div style="font-size:14px;font-weight:700;margin-bottom:10px">⭐ Customer Reviews</div>
-        ${renderReviews(p.id)}
-      </div>
-      <div style="border-top:1px solid #eee;padding-top:14px;margin-top:14px">
+          <div style="border-top:1px solid #eee;padding-top:14px;margin-top:14px">
         <div style="font-size:14px;font-weight:700;margin-bottom:10px">⭐ Customer Reviews</div>
         <div>${typeof renderReviews==='function'?renderReviews(p.id):'No reviews yet.'}</div>
       </div>
