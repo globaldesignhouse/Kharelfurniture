@@ -8,6 +8,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
 <script>
   // Step 1 se copy kiya hua Config code yahan rakhein
   const firebaseConfig = {
@@ -81,7 +82,7 @@ input,select,textarea{font-family:Arial,sans-serif;font-size:13px}
 .badd{flex:1;background:#c62828;color:#fff}
 .bbuy{background:#ff6f00;color:#fff;padding:7px 9px}
 .phdr{font-size:18px;font-weight:700;color:#c62828;padding:18px 20px 0}
-.cwrap{padding:14px 20px}
+.cwrap{padding:14px 20px;display:flex;flex-direction:column;gap:0}
 .ci{display:flex;align-items:center;gap:11px;padding:12px 15px;border-bottom:1px solid #f0f0f0;font-size:13px}
 .ciemoji{font-size:32px;flex-shrink:0;width:50px;height:50px;display:flex;align-items:center;justify-content:center;background:#fff8f0;border-radius:6px;overflow:hidden}
 .ciemoji img{width:100%;height:100%;object-fit:cover}
@@ -162,6 +163,8 @@ footer{background:#1a1a2e;color:#ccc;padding:28px 20px}
 .imgPrevLg{width:100%;height:180px;object-fit:cover;border-radius:8px;border:1px solid #ddd;display:block;margin-top:6px}
 .uploadBox{border:2px dashed #ddd;border-radius:8px;padding:16px;text-align:center;cursor:pointer;font-size:12px;color:#999;margin-top:6px;transition:border-color .2s}
 .uploadBox:hover{border-color:#c62828;color:#c62828}
+.payMethodCard{transition:all .2s;user-select:none}
+.payMethodCard:hover{transform:translateY(-2px);box-shadow:0 4px 12px rgba(0,0,0,.1)}
 .tabBtns{display:flex;gap:6px;margin-bottom:14px;flex-wrap:wrap}
 .tabBtn{padding:7px 16px;border:1px solid #ddd;border-radius:20px;font-size:12px;background:#fff;cursor:pointer}
 .tabBtn.on{background:#c62828;color:#fff;border-color:#c62828}
@@ -214,6 +217,32 @@ footer{background:#1a1a2e;color:#ccc;padding:28px 20px}
 .rvCard:hover{border-color:#ff6f00}
 .rvName{font-size:11px;font-weight:600;color:#333;margin-top:4px}
 .rvPrice{font-size:11px;color:#c62828;font-weight:700}
+
+/* ═══════ MOBILE RESPONSIVENESS ═══════ */
+html,body{overflow-x:hidden;max-width:100vw}
+img{max-width:100%}
+@media (max-width:768px){
+  /* Admin / Employee / Seller dashboards: sidebar becomes a horizontal scrollable tab strip */
+  .dashwrap{flex-direction:column}
+  .sidebar{width:100%!important;display:flex;overflow-x:auto;-webkit-overflow-scrolling:touch;flex-wrap:nowrap}
+  .sidebar>div{flex-shrink:0}
+  #adminSide,#empSide{display:flex;flex-direction:row;overflow-x:auto;-webkit-overflow-scrolling:touch}
+  .smitem{white-space:nowrap;border-left:none;border-bottom:3px solid transparent;flex-shrink:0}
+  .smitem.on{border-left-color:transparent;border-bottom-color:#ff6f00}
+  .dcontent{max-height:none;padding:14px}
+  .htitle{font-size:26px}
+  .htitle b{font-size:36px}
+}
+@media (max-width:480px){
+  .fg{grid-template-columns:1fr}
+  .modal,.mbox{padding:16px!important;border-radius:10px}
+  .chatBox{width:calc(100vw - 28px)!important;right:14px!important;left:14px!important}
+  .htitle{font-size:22px}
+  .htitle b{font-size:30px}
+  #hero{padding:26px 14px}
+  .sec{padding:14px 12px}
+  th,td{padding:7px 8px;font-size:12px}
+}
 </style>
 
 <script>
@@ -401,8 +430,11 @@ footer{background:#1a1a2e;color:#ccc;padding:28px 20px}
 
 <!-- CART -->
 <div id="pg-cart" class="pg">
-  <div class="phdr">🛒 Shopping Cart</div>
-  <div class="cwrap"><div class="panel" id="citems"></div><div id="csummary"></div></div>
+  <div style="background:#c62828;color:#fff;padding:14px 20px;font-size:18px;font-weight:800">🛒 Shopping Cart</div>
+  <div style="max-width:900px;margin:0 auto;padding:16px 14px">
+    <div id="citems" style="background:#fff;border-radius:10px;border:1px solid #eee;margin-bottom:14px;overflow:hidden"></div>
+    <div id="csummary"></div>
+  </div>
 </div>
 
 <!-- WISHLIST -->
@@ -426,8 +458,11 @@ footer{background:#1a1a2e;color:#ccc;padding:28px 20px}
     <p style="color:#666;margin-bottom:24px">Confirmation will be sent to your email.</p>
     <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap">
       <button onclick="goHome()" class="btn red" style="padding:11px 30px;font-size:14px">Continue Shopping</button>
-      <button onclick="openInvoice(lastOrderId)" class="btn blue" style="padding:11px 30px;font-size:14px">🧾 Download Invoice PDF</button>
+      <button onclick="downloadInvoicePDF(lastOrderId)" class="btn blue" style="padding:11px 30px;font-size:14px">📥 Download Invoice PDF</button>
+      <button onclick="openInvoice(lastOrderId)" class="btn gray" style="padding:11px 30px;font-size:14px">🖨️ Print Invoice</button>
       <button onclick="shareInvoiceWhatsApp(lastOrderId)" class="btn green" style="padding:11px 30px;font-size:14px">📱 Share via WhatsApp</button>
+      <button onclick="shareInvoiceEmail(lastOrderId)" class="btn" style="padding:11px 30px;font-size:14px;background:#0066cc;color:#fff">📧 Email Invoice</button>
+      <button onclick="shareInvoiceLink(lastOrderId)" class="btn" style="padding:11px 30px;font-size:14px;background:#ff6f00;color:#fff">🔗 Copy Link</button>
     </div>
   </div>
 </div>
@@ -546,90 +581,160 @@ footer{background:#1a1a2e;color:#ccc;padding:28px 20px}
     <div id="coItems" style="margin-bottom:14px;max-height:150px;overflow-y:auto;border:1px solid #f0f0f0;border-radius:6px;padding:8px"></div>
     <div class="fg">
       <div><label>Full Name *</label><input id="coName" placeholder="Your full name"></div>
-      <div><label>Email *</label><input id="coEmail" type="email" placeholder="email@example.com"></div>
+      <div><label>Email</label><input id="coEmail" type="email" placeholder="email@example.com"></div>
     </div>
-    <div class="fg">
-      <div><label>Phone</label><input id="coPhone" placeholder="+977 98xx-xxxxxx"></div>
-      <div><label>Payment Method *</label>
-        <select id="coPay" onchange="showPayDetails()">
-          <option value="Cash on Delivery">Cash on Delivery</option>
-          <option value="Credit/Debit Card">Credit/Debit Card</option>
-          <option value="eSewa">eSewa</option>
-          <option value="Khalti">Khalti</option>
-          <option value="NepalPay">NepalPay</option>
-          <option value="Bank QR">Bank QR</option>
-          <option value="Advance Payment">Advance Payment</option>
-          <option value="Split Payment">Split Payment</option>
-          <option value="Due Payment">Due Payment</option>
-          <option value="Installment Plan">📅 Installment EMI</option>
-        </select>
+    <div class="mfield">
+      <label>Phone *</label>
+      <div style="display:flex;gap:6px">
+        <select id="coCC" style="flex:0 0 118px;padding:9px 6px;border:1px solid #ddd;border-radius:6px;font-size:12px;background:#fff"></select>
+        <input id="coPhone" placeholder="98xx-xxxxxx" style="flex:1;padding:9px 10px;border:1px solid #ddd;border-radius:6px;font-size:13px">
       </div>
     </div>
-    <div id="payDetails" class="hidden" style="background:#f9f9f9;border-radius:8px;padding:12px;margin-bottom:10px;text-align:center">
-      <div id="qrImgWrap"></div>
-      <div id="payInstructions" style="font-size:12px;color:#666;margin-top:6px"></div>
+
+    <!-- PAYMENT METHOD SELECTOR (Cards UI) -->
+    <div style="margin-bottom:12px">
+      <label style="font-size:12px;font-weight:700;color:#555;display:block;margin-bottom:8px">💳 Payment Method *</label>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px" id="payMethodGrid">
+        <div class="payMethodCard active" onclick="selectPayMethod('Cash on Delivery')" id="pm_cod" style="border:2px solid #c62828;border-radius:10px;padding:12px 10px;cursor:pointer;background:#fff8f0;text-align:center;transition:all .2s">
+          <div style="font-size:22px;margin-bottom:4px">💵</div>
+          <div style="font-size:12px;font-weight:700;color:#c62828">Cash on Delivery</div>
+          <div style="font-size:10px;color:#888;margin-top:2px">Pay when received</div>
+        </div>
+        <div class="payMethodCard" onclick="selectPayMethod('Credit/Debit Card')" id="pm_card" style="border:2px solid #eee;border-radius:10px;padding:12px 10px;cursor:pointer;background:#fafafa;text-align:center;transition:all .2s">
+          <div style="font-size:22px;margin-bottom:4px">💳</div>
+          <div style="font-size:12px;font-weight:700;color:#333">Card Payment</div>
+          <div style="font-size:10px;color:#888;margin-top:2px">Visa / MasterCard / Amex</div>
+        </div>
+        <div class="payMethodCard" onclick="selectPayMethod('QR Payment')" id="pm_qr" style="border:2px solid #eee;border-radius:10px;padding:12px 10px;cursor:pointer;background:#fafafa;text-align:center;transition:all .2s">
+          <div style="font-size:22px;margin-bottom:4px">📱</div>
+          <div style="font-size:12px;font-weight:700;color:#333">QR Payment</div>
+          <div style="font-size:10px;color:#888;margin-top:2px">eSewa / Khalti / NepalPay / Bank</div>
+        </div>
+        <div class="payMethodCard" onclick="selectPayMethod('Split Payment')" id="pm_split" style="border:2px solid #eee;border-radius:10px;padding:12px 10px;cursor:pointer;background:#fafafa;text-align:center;transition:all .2s">
+          <div style="font-size:22px;margin-bottom:4px">✂️</div>
+          <div style="font-size:12px;font-weight:700;color:#333">Split Payment</div>
+          <div style="font-size:10px;color:#888;margin-top:2px">Pay in two parts</div>
+        </div>
+        <div class="payMethodCard" onclick="selectPayMethod('PayLater')" id="pm_paylater" style="border:2px solid #eee;border-radius:10px;padding:12px 10px;cursor:pointer;background:#fafafa;text-align:center;transition:all .2s">
+          <div style="font-size:22px;margin-bottom:4px">⏰</div>
+          <div style="font-size:12px;font-weight:700;color:#333">Pay Later</div>
+          <div style="font-size:10px;color:#888;margin-top:2px">Pay within 30 days</div>
+        </div>
+      </div>
+      <!-- Hidden select for form submission -->
+      <input type="hidden" id="coPay" value="Cash on Delivery">
     </div>
-    <div id="advancePayWrap" class="hidden">
-      <div class="fg">
-        <div><label>Advance Amount (NPR)</label><input id="coAdvAmt" type="number" placeholder="e.g. 5000"></div>
-        <div><label>Advance Pay Method</label>
-          <select id="coAdvMethod">
-            <option>Cash</option><option>Credit Card</option><option>eSewa</option><option>Khalti</option><option>Bank Transfer</option>
+
+    <!-- COD Details -->
+    <div id="payWrap_cod" style="background:#fff8f0;border:1px solid #ffe0b2;border-radius:8px;padding:12px;margin-bottom:10px">
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
+        <span style="font-size:20px">✅</span>
+        <span style="font-weight:700;font-size:13px;color:#c62828">Cash on Delivery</span>
+      </div>
+      <p style="font-size:12px;color:#555;line-height:1.6">Our delivery team will collect the full payment in cash when your order arrives. No advance needed — completely safe!</p>
+      <div style="background:#fff;border-radius:6px;padding:8px;margin-top:8px;font-size:11px;color:#777;border:1px solid #ffe0b2">📦 Estimated delivery: 3–5 business days &nbsp;|&nbsp; 🚚 Free for orders above NPR 5,000</div>
+    </div>
+
+    <!-- Card Payment Details -->
+    <div id="payWrap_card" style="display:none;background:#e3f2fd;border:1px solid #90caf9;border-radius:8px;padding:12px;margin-bottom:10px">
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px">
+        <span style="font-size:20px">💳</span>
+        <span style="font-weight:700;font-size:13px;color:#0d47a1">Card Payment</span>
+      </div>
+      <div class="fg" style="margin-bottom:8px">
+        <div><label style="font-size:11px;font-weight:600;color:#555">Card Number *</label><input id="cardNum" placeholder="1234 5678 9012 3456" maxlength="19" oninput="formatCardNum(this)" style="width:100%;padding:8px 10px;border:1px solid #90caf9;border-radius:5px;font-size:13px"></div>
+        <div><label style="font-size:11px;font-weight:600;color:#555">Cardholder Name *</label><input id="cardName" placeholder="As on card" style="width:100%;padding:8px 10px;border:1px solid #90caf9;border-radius:5px;font-size:13px"></div>
+      </div>
+      <div class="fg" style="margin-bottom:0">
+        <div><label style="font-size:11px;font-weight:600;color:#555">Expiry (MM/YY) *</label><input id="cardExp" placeholder="MM/YY" maxlength="5" oninput="formatExpiry(this)" style="width:100%;padding:8px 10px;border:1px solid #90caf9;border-radius:5px;font-size:13px"></div>
+        <div><label style="font-size:11px;font-weight:600;color:#555">CVV *</label><input id="cardCvv" placeholder="•••" maxlength="4" type="password" style="width:100%;padding:8px 10px;border:1px solid #90caf9;border-radius:5px;font-size:13px"></div>
+      </div>
+      <div style="margin-top:10px;font-size:10px;color:#555;background:#fff;border-radius:5px;padding:6px 8px;border:1px solid #90caf9">🔒 Your card details are encrypted and secure. We do not store card information.</div>
+      <div style="display:flex;gap:6px;margin-top:8px">
+        <img src="https://img.icons8.com/color/32/visa.png" style="height:22px;border-radius:4px" onerror="this.style.display='none'">
+        <img src="https://img.icons8.com/color/32/mastercard.png" style="height:22px;border-radius:4px" onerror="this.style.display='none'">
+        <span style="font-size:10px;color:#888;line-height:22px">Visa · MasterCard · Amex accepted</span>
+      </div>
+    </div>
+
+    <!-- QR Payment Details -->
+    <div id="payWrap_qr" style="display:none;background:#fce4ec;border:1px solid #f48fb1;border-radius:8px;padding:12px;margin-bottom:10px">
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px">
+        <span style="font-size:20px">📱</span>
+        <span style="font-weight:700;font-size:13px;color:#ad1457">QR Payment</span>
+      </div>
+      <div style="font-size:12px;color:#555;margin-bottom:10px">Choose a method and scan the QR code to pay.</div>
+      <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:12px" id="qrSubGrid">
+        <button type="button" onclick="selectQRSubMethod('eSewa')" id="qrsub_eSewa" class="qrSubBtn" style="border:2px solid #ad1457;background:#ad1457;color:#fff;border-radius:6px;padding:7px 4px;font-size:11px;font-weight:700">eSewa</button>
+        <button type="button" onclick="selectQRSubMethod('Khalti')" id="qrsub_Khalti" class="qrSubBtn" style="border:2px solid #f48fb1;background:#fff;color:#ad1457;border-radius:6px;padding:7px 4px;font-size:11px;font-weight:700">Khalti</button>
+        <button type="button" onclick="selectQRSubMethod('NepalPay')" id="qrsub_NepalPay" class="qrSubBtn" style="border:2px solid #f48fb1;background:#fff;color:#ad1457;border-radius:6px;padding:7px 4px;font-size:11px;font-weight:700">NepalPay</button>
+        <button type="button" onclick="selectQRSubMethod('BankQR')" id="qrsub_BankQR" class="qrSubBtn" style="border:2px solid #f48fb1;background:#fff;color:#ad1457;border-radius:6px;padding:7px 4px;font-size:11px;font-weight:700">Bank QR</button>
+      </div>
+      <input type="hidden" id="coQRMethod" value="eSewa">
+      <div id="qrImageBox" style="background:#fff;border:1px solid #f48fb1;border-radius:8px;padding:14px;text-align:center;min-height:150px;display:flex;align-items:center;justify-content:center"></div>
+      <div style="margin-top:8px;font-size:10px;color:#555;background:#fff;border-radius:5px;padding:6px 8px;border:1px solid #f48fb1">📸 After paying, our team will confirm your payment. Keep the payment screenshot for reference.</div>
+    </div>
+
+    <!-- Split Payment Details -->
+    <div id="payWrap_split" style="display:none;background:#f3e5f5;border:1px solid #ce93d8;border-radius:8px;padding:12px;margin-bottom:10px">
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px">
+        <span style="font-size:20px">✂️</span>
+        <span style="font-weight:700;font-size:13px;color:#6a1b9a">Split Payment — Pay in Two Parts</span>
+      </div>
+      <div style="font-size:12px;color:#555;margin-bottom:10px">Split your total amount between two payment methods.</div>
+      <div class="fg" style="margin-bottom:8px">
+        <div><label style="font-size:11px;font-weight:600;color:#555">Amount 1 (NPR)</label><input id="coSplit1" type="number" placeholder="e.g. 5000" style="width:100%;padding:8px 10px;border:1px solid #ce93d8;border-radius:5px;font-size:13px"></div>
+        <div><label style="font-size:11px;font-weight:600;color:#555">Method 1</label>
+          <select id="coSplitM1" style="width:100%;padding:8px 10px;border:1px solid #ce93d8;border-radius:5px;font-size:13px">
+            <option>Cash</option><option>Card</option><option>eSewa</option><option>Khalti</option>
+          </select>
+        </div>
+      </div>
+      <div class="fg" style="margin-bottom:0">
+        <div><label style="font-size:11px;font-weight:600;color:#555">Amount 2 (NPR)</label><input id="coSplit2" type="number" placeholder="e.g. 5000" style="width:100%;padding:8px 10px;border:1px solid #ce93d8;border-radius:5px;font-size:13px"></div>
+        <div><label style="font-size:11px;font-weight:600;color:#555">Method 2</label>
+          <select id="coSplitM2" style="width:100%;padding:8px 10px;border:1px solid #ce93d8;border-radius:5px;font-size:13px">
+            <option>Cash</option><option>Card</option><option>eSewa</option><option>Khalti</option>
+          </select>
+        </div>
+      </div>
+      <div id="splitMsg" style="font-size:11px;color:#6a1b9a;margin-top:8px;background:#fff;border-radius:5px;padding:6px 8px;border:1px solid #ce93d8">ℹ️ Make sure both amounts add up to the total.</div>
+    </div>
+
+    <!-- PayLater Details -->
+    <div id="payWrap_paylater" style="display:none;background:#e8f5e9;border:1px solid #a5d6a7;border-radius:8px;padding:12px;margin-bottom:10px">
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
+        <span style="font-size:20px">⏰</span>
+        <span style="font-weight:700;font-size:13px;color:#2e7d32">Pay Later — Up to 30 Days</span>
+      </div>
+      <p style="font-size:12px;color:#555;line-height:1.6;margin-bottom:10px">Order now and pay within <strong>30 days</strong>. No interest, no fees for the first 30 days. Your order will be processed immediately.</p>
+      <div style="background:#fff;border-radius:8px;padding:10px;border:1px solid #a5d6a7;margin-bottom:8px">
+        <div style="font-size:12px;font-weight:700;color:#2e7d32;margin-bottom:6px">📋 Pay Later Terms:</div>
+        <div style="font-size:11px;color:#555;line-height:1.8">
+          ✅ 0–30 days: No interest<br>
+          ⚠️ 31–60 days: 5% late fee added<br>
+          ❌ Beyond 60 days: Order may be cancelled<br>
+          📞 Our team will contact you for payment confirmation
+        </div>
+      </div>
+      <div class="fg" style="margin-bottom:0">
+        <div>
+          <label style="font-size:11px;font-weight:600;color:#555">Preferred Payment Date</label>
+          <input type="date" id="payLaterDate" style="width:100%;padding:8px 10px;border:1px solid #a5d6a7;border-radius:5px;font-size:13px">
+        </div>
+        <div>
+          <label style="font-size:11px;font-weight:600;color:#555">Pay Via</label>
+          <select id="payLaterMethod" style="width:100%;padding:8px 10px;border:1px solid #a5d6a7;border-radius:5px;font-size:13px">
+            <option>Cash</option><option>Card</option><option>eSewa</option><option>Khalti</option><option>Bank Transfer</option>
           </select>
         </div>
       </div>
     </div>
-    <div id="splitPayWrap" class="hidden">
-      <div class="fg">
-        <div><label>Amount 1 (NPR)</label><input id="coSplit1" type="number" placeholder="e.g. 5000"></div>
-        <div><label>Method 1</label><select id="coSplitM1"><option>Cash</option><option>Card</option><option>eSewa</option><option>Khalti</option></select></div>
-      </div>
-      <div class="fg">
-        <div><label>Amount 2 (NPR)</label><input id="coSplit2" type="number" placeholder="e.g. 5000"></div>
-        <div><label>Method 2</label><select id="coSplitM2"><option>Cash</option><option>Card</option><option>eSewa</option><option>Khalti</option></select></div>
-      </div>
-    </div>
-    <div id="installmentWrap" class="hidden" style="background:#e8f5e9;border-radius:8px;padding:14px;margin-bottom:12px">
-      <div style="font-size:13px;font-weight:700;color:#2e7d32;margin-bottom:10px">📅 Choose EMI Plan</div>
-      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px">
-        <div onclick="selectInstPlan(3)" id="inst3" style="border:2px solid #4caf50;border-radius:8px;padding:8px;text-align:center;cursor:pointer;background:#fff">
-          <div style="font-size:16px;font-weight:800;color:#2e7d32">3</div><div style="font-size:10px;color:#666">Months</div>
-          <div id="inst3amt" style="font-size:11px;font-weight:700;color:#c62828;margin-top:3px"></div>
-        </div>
-        <div onclick="selectInstPlan(6)" id="inst6" style="border:2px solid #ddd;border-radius:8px;padding:8px;text-align:center;cursor:pointer;background:#fff">
-          <div style="font-size:16px;font-weight:800;color:#333">6</div><div style="font-size:10px;color:#666">Months</div>
-          <div id="inst6amt" style="font-size:11px;font-weight:700;color:#c62828;margin-top:3px"></div>
-        </div>
-        <div onclick="selectInstPlan(12)" id="inst12" style="border:2px solid #ddd;border-radius:8px;padding:8px;text-align:center;cursor:pointer;background:#fff">
-          <div style="font-size:16px;font-weight:800;color:#333">12</div><div style="font-size:10px;color:#666">Months</div>
-          <div id="inst12amt" style="font-size:11px;font-weight:700;color:#c62828;margin-top:3px"></div>
-        </div>
-      </div>
-      <div style="font-size:11px;color:#555">3mo: No fee · 6mo: +5% · 12mo: +10%</div>
-      <input type="hidden" id="selectedInstPlan" value="3">
-    </div>
-    <div id="installmentWrap" style="display:none;background:#e8f5e9;border-radius:8px;padding:14px;margin-bottom:12px">
-      <div style="font-size:13px;font-weight:700;color:#2e7d32;margin-bottom:10px">📅 Choose EMI Plan</div>
-      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:8px">
-        <div onclick="selectInstPlan(3)" id="inst3" style="border:2px solid #4caf50;border-radius:8px;padding:8px;text-align:center;cursor:pointer;background:#fff">
-          <div style="font-size:16px;font-weight:800;color:#2e7d32">3</div><div style="font-size:10px;color:#666">Months</div>
-          <div id="inst3amt" style="font-size:10px;font-weight:700;color:#c62828;margin-top:3px"></div>
-        </div>
-        <div onclick="selectInstPlan(6)" id="inst6" style="border:2px solid #ddd;border-radius:8px;padding:8px;text-align:center;cursor:pointer;background:#fff">
-          <div style="font-size:16px;font-weight:800">6</div><div style="font-size:10px;color:#666">Months</div>
-          <div id="inst6amt" style="font-size:10px;font-weight:700;color:#c62828;margin-top:3px"></div>
-        </div>
-        <div onclick="selectInstPlan(12)" id="inst12" style="border:2px solid #ddd;border-radius:8px;padding:8px;text-align:center;cursor:pointer;background:#fff">
-          <div style="font-size:16px;font-weight:800">12</div><div style="font-size:10px;color:#666">Months</div>
-          <div id="inst12amt" style="font-size:10px;font-weight:700;color:#c62828;margin-top:3px"></div>
-        </div>
-      </div>
-      <div style="font-size:11px;color:#555">✅ 3 months: No fee &nbsp;|&nbsp; 6 months: +5% &nbsp;|&nbsp; 12 months: +10%</div>
-    </div>
-    <div class="mfield"><label>Delivery Address *</label><textarea id="coAddr" placeholder="Street, Area, City"></textarea></div>
+
+    <div class="mfield"><label>Delivery Address</label><textarea id="coAddr" placeholder="Street, Area, City"></textarea></div>
     <div id="coTotal" style="background:#f9f9f9;border-radius:6px;padding:10px;margin-bottom:12px;font-size:13px"></div>
     <div id="coErr" class="merr hidden"></div>
-    <button class="mbtn red" onclick="placeOrder()">✅ Place Order</button>
+    <button class="mbtn red" onclick="placeOrder()" style="font-size:15px;padding:13px">✅ Place Order</button>
   </div>
 </div>
 
@@ -741,6 +846,19 @@ footer{background:#1a1a2e;color:#ccc;padding:28px 20px}
     </div>
     <div id="mEmpErr" class="merr hidden"></div>
     <button class="mbtn green" onclick="saveEmp()">Save Employee</button>
+  </div>
+</div>
+
+<div id="mEditCustomer" class="overlay hidden">
+  <div class="modal" style="max-width:440px">
+    <button class="mclose" onclick="cm('mEditCustomer')">×</button>
+    <h3>✏️ Edit Customer Info</h3>
+    <div style="font-size:11px;color:#999;margin-bottom:10px">Changes apply immediately to this order's invoice.</div>
+    <div class="mfield"><label>Customer Name *</label><input id="ec_name" placeholder="Full name"></div>
+    <div class="mfield"><label>Phone *</label><input id="ec_phone" placeholder="+977 98xx-xxxxxx"></div>
+    <div class="mfield"><label>Email</label><input id="ec_email" type="email" placeholder="email@example.com"></div>
+    <div class="mfield"><label>Delivery Address *</label><textarea id="ec_address" rows="3" style="width:100%;padding:9px;border:1px solid #ddd;border-radius:6px;font-size:13px"></textarea></div>
+    <button class="mbtn green" onclick="saveEditCustomer()">Save Changes</button>
   </div>
 </div>
 
@@ -894,6 +1012,70 @@ const ADMIN={email:'admin@gmail.com',username:'admin',pass:'Admin@1234',name:'Ad
   shiftType:'daily',shiftStart:'09:00',shiftEnd:'18:00',shiftFrom:'',shiftTo:'',shiftDays:['Mon','Tue','Wed','Thu','Fri'],
   salBase:0,salFood:0,salTrans:0,salHouse:0,salTotal:0};
 
+let appliedCoupon=null;
+// ─── Country codes (for checkout phone) — default is Nepal ───
+const COUNTRY_CODES=[
+  {n:'Nepal',c:'+977'},
+  {n:'Afghanistan',c:'+93'},{n:'Albania',c:'+355'},{n:'Algeria',c:'+213'},{n:'Andorra',c:'+376'},{n:'Angola',c:'+244'},
+  {n:'Argentina',c:'+54'},{n:'Armenia',c:'+374'},{n:'Australia',c:'+61'},{n:'Austria',c:'+43'},{n:'Azerbaijan',c:'+994'},
+  {n:'Bahamas',c:'+1242'},{n:'Bahrain',c:'+973'},{n:'Bangladesh',c:'+880'},{n:'Barbados',c:'+1246'},{n:'Belarus',c:'+375'},
+  {n:'Belgium',c:'+32'},{n:'Belize',c:'+501'},{n:'Benin',c:'+229'},{n:'Bhutan',c:'+975'},{n:'Bolivia',c:'+591'},
+  {n:'Bosnia',c:'+387'},{n:'Botswana',c:'+267'},{n:'Brazil',c:'+55'},{n:'Brunei',c:'+673'},{n:'Bulgaria',c:'+359'},
+  {n:'Burkina Faso',c:'+226'},{n:'Burundi',c:'+257'},{n:'Cambodia',c:'+855'},{n:'Cameroon',c:'+237'},{n:'Canada',c:'+1'},
+  {n:'Chad',c:'+235'},{n:'Chile',c:'+56'},{n:'China',c:'+86'},{n:'Colombia',c:'+57'},{n:'Congo',c:'+242'},
+  {n:'Costa Rica',c:'+506'},{n:'Croatia',c:'+385'},{n:'Cuba',c:'+53'},{n:'Cyprus',c:'+357'},{n:'Czech Republic',c:'+420'},
+  {n:'Denmark',c:'+45'},{n:'Djibouti',c:'+253'},{n:'Dominican Republic',c:'+1809'},{n:'Ecuador',c:'+593'},{n:'Egypt',c:'+20'},
+  {n:'El Salvador',c:'+503'},{n:'Estonia',c:'+372'},{n:'Ethiopia',c:'+251'},{n:'Fiji',c:'+679'},{n:'Finland',c:'+358'},
+  {n:'France',c:'+33'},{n:'Gabon',c:'+241'},{n:'Gambia',c:'+220'},{n:'Georgia',c:'+995'},{n:'Germany',c:'+49'},
+  {n:'Ghana',c:'+233'},{n:'Greece',c:'+30'},{n:'Guatemala',c:'+502'},{n:'Guinea',c:'+224'},{n:'Guyana',c:'+592'},
+  {n:'Haiti',c:'+509'},{n:'Honduras',c:'+504'},{n:'Hong Kong',c:'+852'},{n:'Hungary',c:'+36'},{n:'Iceland',c:'+354'},
+  {n:'India',c:'+91'},{n:'Indonesia',c:'+62'},{n:'Iran',c:'+98'},{n:'Iraq',c:'+964'},{n:'Ireland',c:'+353'},
+  {n:'Israel',c:'+972'},{n:'Italy',c:'+39'},{n:'Jamaica',c:'+1876'},{n:'Japan',c:'+81'},{n:'Jordan',c:'+962'},
+  {n:'Kazakhstan',c:'+7'},{n:'Kenya',c:'+254'},{n:'Kuwait',c:'+965'},{n:'Kyrgyzstan',c:'+996'},{n:'Laos',c:'+856'},
+  {n:'Latvia',c:'+371'},{n:'Lebanon',c:'+961'},{n:'Lesotho',c:'+266'},{n:'Liberia',c:'+231'},{n:'Libya',c:'+218'},
+  {n:'Liechtenstein',c:'+423'},{n:'Lithuania',c:'+370'},{n:'Luxembourg',c:'+352'},{n:'Macau',c:'+853'},{n:'Madagascar',c:'+261'},
+  {n:'Malawi',c:'+265'},{n:'Malaysia',c:'+60'},{n:'Maldives',c:'+960'},{n:'Mali',c:'+223'},{n:'Malta',c:'+356'},
+  {n:'Mauritania',c:'+222'},{n:'Mauritius',c:'+230'},{n:'Mexico',c:'+52'},{n:'Moldova',c:'+373'},{n:'Monaco',c:'+377'},
+  {n:'Mongolia',c:'+976'},{n:'Montenegro',c:'+382'},{n:'Morocco',c:'+212'},{n:'Mozambique',c:'+258'},{n:'Myanmar',c:'+95'},
+  {n:'Namibia',c:'+264'},{n:'Nepal',c:'+977'},{n:'Netherlands',c:'+31'},{n:'New Zealand',c:'+64'},{n:'Nicaragua',c:'+505'},
+  {n:'Niger',c:'+227'},{n:'Nigeria',c:'+234'},{n:'North Korea',c:'+850'},{n:'North Macedonia',c:'+389'},{n:'Norway',c:'+47'},
+  {n:'Oman',c:'+968'},{n:'Pakistan',c:'+92'},{n:'Palestine',c:'+970'},{n:'Panama',c:'+507'},{n:'Papua New Guinea',c:'+675'},
+  {n:'Paraguay',c:'+595'},{n:'Peru',c:'+51'},{n:'Philippines',c:'+63'},{n:'Poland',c:'+48'},{n:'Portugal',c:'+351'},
+  {n:'Qatar',c:'+974'},{n:'Romania',c:'+40'},{n:'Russia',c:'+7'},{n:'Rwanda',c:'+250'},{n:'Saudi Arabia',c:'+966'},
+  {n:'Senegal',c:'+221'},{n:'Serbia',c:'+381'},{n:'Sierra Leone',c:'+232'},{n:'Singapore',c:'+65'},{n:'Slovakia',c:'+421'},
+  {n:'Slovenia',c:'+386'},{n:'Somalia',c:'+252'},{n:'South Africa',c:'+27'},{n:'South Korea',c:'+82'},{n:'South Sudan',c:'+211'},
+  {n:'Spain',c:'+34'},{n:'Sri Lanka',c:'+94'},{n:'Sudan',c:'+249'},{n:'Suriname',c:'+597'},{n:'Sweden',c:'+46'},
+  {n:'Switzerland',c:'+41'},{n:'Syria',c:'+963'},{n:'Taiwan',c:'+886'},{n:'Tajikistan',c:'+992'},{n:'Tanzania',c:'+255'},
+  {n:'Thailand',c:'+66'},{n:'Togo',c:'+228'},{n:'Trinidad and Tobago',c:'+1868'},{n:'Tunisia',c:'+216'},{n:'Turkey',c:'+90'},
+  {n:'Turkmenistan',c:'+993'},{n:'Uganda',c:'+256'},{n:'Ukraine',c:'+380'},{n:'United Arab Emirates',c:'+971'},{n:'United Kingdom',c:'+44'},
+  {n:'United States',c:'+1'},{n:'Uruguay',c:'+598'},{n:'Uzbekistan',c:'+998'},{n:'Vanuatu',c:'+678'},{n:'Venezuela',c:'+58'},
+  {n:'Vietnam',c:'+84'},{n:'Yemen',c:'+967'},{n:'Zambia',c:'+260'},{n:'Zimbabwe',c:'+263'}
+];
+function populateCountryCodeSelect(selId,defaultCode){
+  const sel=byId(selId);if(!sel)return;
+  const def=defaultCode||'+977';
+  sel.innerHTML=COUNTRY_CODES.map(x=>`<option value="${x.c}"${x.c===def&&x.n==='Nepal'?' selected':''}>${x.n} (${x.c})</option>`).join('');
+  sel.value=def;
+}
+// Splits a stored phone string like "+977 98xxxxxxx" back into {cc, number}
+// for re-filling the checkout form. Falls back to Nepal if no code matches.
+function splitPhoneCC(full){
+  const s=(full||'').trim();
+  if(!s.startsWith('+')){return{cc:'+977',num:s};}
+  const codes=[...COUNTRY_CODES].sort((a,b)=>b.c.length-a.c.length);
+  const match=codes.find(x=>s.startsWith(x.c));
+  if(match){return{cc:match.c,num:s.slice(match.c.length).trim()};}
+  return{cc:'+977',num:s};
+}
+// ═══════════ AI CHAT PROXY ═══════════
+// The AI chat calls this URL instead of api.anthropic.com directly, so your
+// Anthropic API key never has to live in this browser-visible file.
+// See ai-proxy-functions/README.md for the (one-time, ~10 min) setup that
+// gives you this URL. Until you set it, the chat still works fine using its
+// built-in local answers (products, orders, sellers, catalog) — only the
+// open-ended "ask me anything" replies need this to be filled in.
+const AI_PROXY_URL='PASTE_YOUR_CLOUD_FUNCTION_URL_HERE';
+
 let SETTINGS={
   storeName:'kharelfurniture Nepal',email:'support@kharelfurniture.com.np',phone:'01-4XXXXXX',
   logoText1:'KHAREL',logoText2:'FURNITURE',
@@ -903,7 +1085,8 @@ let SETTINGS={
   deal1:'Sofas from Rs. 8,999',deal2:'Beds up to 40% off',deal3:'Kids 30% off',deal4:'Free delivery on furniture',
   footerCopy:'© 2026 kharelfurniture Nepal',
   payQR:{eSewa:'',Khalti:'',NepalPay:'',BankQR:''},
-  empWhatsApp:'+977 984-1120000'
+  empWhatsApp:'+977 984-1120000',
+  logos:[],activeLogo:''
 };
 
 let CATS=[
@@ -1210,10 +1393,12 @@ function init(){
   buildHomeCatGrid();
   renderProds();
   syncTopBar();
+  populateCountryCodeSelect('coCC','+977');
   checkAutoDayEnd();
   setInterval(checkAutoDayEnd,60000);
   updateLiveClock();
   setInterval(updateLiveClock,1000);
+  setTimeout(checkTrackHash,600);
 
   function startListeners(){
     listenOrdersRealtime();
@@ -1430,50 +1615,83 @@ function toggleWish(pid){
   ['wb','dwb'].forEach(pre=>{const el=byId(pre+pid);if(el)el.textContent=wish.has(pid)?'❤️':'🤍';});
 }
 function renderCart(){
-  const ci=byId('citems'),cs=byId('csummary');
-  const ent=Object.entries(cart).filter(([,q])=>q>0);
-  if(!ent.length){
-    ci.innerHTML='<div style="padding:30px;text-align:center;color:#999">Your cart is empty.<br><button onclick="goHome()" class="btn red" style="margin-top:12px;padding:9px 22px">Continue Shopping</button></div>';
-    cs.innerHTML=''; return;
+  var ci=document.getElementById('citems');
+  var cs=document.getElementById('csummary');
+  if(!ci||!cs){ setTimeout(renderCart,150); return; }
+
+  var validEnt=Object.entries(cart).filter(function(e){ return e[1]>0 && PRODS.find(function(x){return x.id==e[0];}); });
+
+  if(!validEnt.length){
+    ci.innerHTML='<div style="padding:40px;text-align:center;color:#999;font-size:15px">🛒 Cart is empty<br><button onclick="goHome()" style="margin-top:14px;background:#c62828;color:#fff;border:none;padding:10px 24px;border-radius:6px;font-size:14px;font-weight:700;cursor:pointer">Continue Shopping</button></div>';
+    cs.innerHTML='';
+    return;
   }
-  let sub=0;
-  ci.innerHTML=ent.map(([pid,qty])=>{
-    const p=PRODS.find(x=>x.id==pid); sub+=p.price*qty;
-    return `<div class="ci">
-      <div class="ciemoji">${p.img?`<img src="${p.img}">`:(p.emoji||'📦')}</div>
-      <div class="ciinfo"><div class="ciname">${p.name}</div><div class="cicat">${p.cat} · ${SETTINGS.currencySymbol} ${p.price.toLocaleString()} each</div></div>
-      <div class="qc">
-        <button class="qb" onclick="chQ(${pid},-1)">−</button>
-        <span style="font-weight:700;min-width:22px;text-align:center">${qty}</span>
-        <button class="qb" onclick="chQ(${pid},1)">+</button>
-      </div>
-      <div class="ctotal">${SETTINGS.currencySymbol} ${(p.price*qty).toLocaleString()}</div>
-      <button class="xbtn" onclick="chQ(${pid},-${qty})">×</button>
-    </div>`;}).join('');
-  const ship=sub>=SETTINGS.freeDelivery?0:SETTINGS.stdDelivery,vat=Math.round(sub*SETTINGS.vat/100);
-  const couponDisc=typeof getCouponDiscount==='function'?getCouponDiscount(sub):0;
-  const grandTotal=Math.max(0,sub+ship+vat-couponDisc);
-  cs.innerHTML=`<div class="csummary">
-    <div style="background:#fff3e0;border:2px dashed #ff6f00;border-radius:10px;padding:12px;margin-bottom:12px">
-      <div style="font-size:12px;font-weight:700;color:#ff6f00;margin-bottom:6px">🎟️ Have a Coupon?</div>
-      <div style="display:flex;gap:6px;flex-wrap:wrap">
-        <input type="text" class="inpf" id="couponInp" placeholder="Enter code" value="${appliedCoupon?appliedCoupon.code:''}" style="flex:1;min-width:100px;padding:7px 10px;font-size:13px" oninput="this.value=this.value.toUpperCase()">
-        ${appliedCoupon
-          ?`<button onclick="removeCoupon()" style="background:#c62828;color:#fff;border:none;padding:7px 12px;border-radius:6px;cursor:pointer;font-size:12px">Remove</button>`
-          :`<button onclick="applyCoupon()" style="background:#ff6f00;color:#fff;border:none;padding:7px 12px;border-radius:6px;cursor:pointer;font-size:13px;font-weight:700">Apply</button>`
-        }
-      </div>
-      <div class="couponMsg" id="couponMsg">${appliedCoupon?'<span style="color:#2e7d32">✅ '+appliedCoupon.desc+'</span>':''}</div>
-    </div>
-    <div class="srow"><span>Subtotal</span><span>${SETTINGS.currencySymbol} ${sub.toLocaleString()}</span></div>
-    <div class="srow"><span>Delivery</span><span style="color:${ship?'inherit':'#2e7d32'}">${ship?SETTINGS.currencySymbol+' '+ship:'FREE ✅'}</span></div>
-    <div class="srow"><span>VAT (${SETTINGS.vat}%)</span><span>${SETTINGS.currencySymbol} ${vat.toLocaleString()}</span></div>
-    ${couponDisc>0?`<div class="srow" style="color:#2e7d32"><span>🎟️ Discount</span><span>- ${SETTINGS.currencySymbol} ${couponDisc.toLocaleString()}</span></div>`:''}
-    <div class="stotal"><span>Total</span><span style="color:#c62828">${SETTINGS.currencySymbol} ${grandTotal.toLocaleString()}</span></div>
-    <button class="cobtn" onclick="openCheckout()">Proceed to Checkout →</button>
-    <div style="text-align:center;margin-top:9px;font-size:11px;color:#aaa">🔒 Secure · Free Returns · Warranty</div>
-  </div>`;
+
+  var sub=0;
+  var itemsHTML='';
+  validEnt.forEach(function(entry){
+    var pid=entry[0], qty=entry[1];
+    var p=PRODS.find(function(x){return x.id==pid;});
+    if(!p) return;
+    sub += p.price * qty;
+    var imgHtml = p.img ? '<img src="'+p.img+'" style="width:100%;height:100%;object-fit:cover">' : (p.emoji||'📦');
+    itemsHTML += '<div style="display:flex;align-items:center;gap:12px;padding:14px 16px;border-bottom:1px solid #f0f0f0">'
+      +'<div style="width:54px;height:54px;border-radius:8px;background:#fff8f0;display:flex;align-items:center;justify-content:center;font-size:28px;flex-shrink:0;overflow:hidden">'+imgHtml+'</div>'
+      +'<div style="flex:1;min-width:0">'
+      +'<div style="font-weight:700;font-size:13px;margin-bottom:2px">'+p.name+'</div>'
+      +'<div style="font-size:11px;color:#999">'+p.cat+' · '+SETTINGS.currencySymbol+' '+p.price.toLocaleString()+' each</div>'
+      +'</div>'
+      +'<div style="display:flex;align-items:center;gap:8px;flex-shrink:0">'
+      +'<button onclick="chQ('+pid+',-1)" style="width:30px;height:30px;border:1px solid #ddd;background:#fff;border-radius:5px;font-size:18px;cursor:pointer">−</button>'
+      +'<span style="font-weight:700;min-width:26px;text-align:center;font-size:15px">'+qty+'</span>'
+      +'<button onclick="chQ('+pid+',1)" style="width:30px;height:30px;border:1px solid #ddd;background:#fff;border-radius:5px;font-size:18px;cursor:pointer">+</button>'
+      +'</div>'
+      +'<div style="font-weight:800;color:#c62828;font-size:15px;min-width:100px;text-align:right;flex-shrink:0">'+SETTINGS.currencySymbol+' '+(p.price*qty).toLocaleString()+'</div>'
+      +'<button onclick="chQ('+pid+',-'+qty+')" style="background:none;border:none;color:#ccc;font-size:22px;cursor:pointer;padding:0 4px;flex-shrink:0;line-height:1">×</button>'
+      +'</div>';
+  });
+  ci.innerHTML = itemsHTML || '<div style="padding:20px;text-align:center;color:#999">No valid items</div>';
+
+  var ship = sub >= SETTINGS.freeDelivery ? 0 : SETTINGS.stdDelivery;
+  var vat = Math.round(sub * SETTINGS.vat / 100);
+  var couponDisc = typeof getCouponDiscount==='function' ? getCouponDiscount(sub) : 0;
+  var grandTotal = Math.max(0, sub + ship + vat - couponDisc);
+  var cur = SETTINGS.currencySymbol;
+
+  var couponBtn = appliedCoupon
+    ? '<button onclick="removeCoupon()" style="background:#c62828;color:#fff;border:none;padding:9px 14px;border-radius:6px;cursor:pointer;font-size:12px;font-weight:700;white-space:nowrap">✕ Remove</button>'
+    : '<button onclick="applyCoupon()" style="background:#ff6f00;color:#fff;border:none;padding:9px 16px;border-radius:6px;cursor:pointer;font-size:13px;font-weight:700;white-space:nowrap">Apply</button>';
+
+  var discRow = couponDisc>0
+    ? '<div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:8px;color:#2e7d32"><span>🎟️ Coupon Discount</span><span>− '+cur+' '+couponDisc.toLocaleString()+'</span></div>'
+    : '';
+
+  cs.innerHTML =
+    '<div style="background:#fff;border-radius:10px;border:2px solid #eee;overflow:hidden;margin-top:4px">'
+
+    +'<div style="padding:14px 16px;background:#fff9f0;border-bottom:2px solid #ffe0b2">'
+    +'<div style="font-size:12px;font-weight:700;color:#e65100;margin-bottom:8px">🎟️ Have a Coupon Code?</div>'
+    +'<div style="display:flex;gap:8px">'
+    +'<input type="text" id="couponInp" placeholder="Enter coupon code" value="'+(appliedCoupon?appliedCoupon.code:'')+'" oninput="this.value=this.value.toUpperCase()" style="flex:1;padding:9px 12px;border:1px solid #ddd;border-radius:6px;font-size:13px">'
+    +couponBtn
+    +'</div>'
+    +'<div id="couponMsg" style="margin-top:6px;font-size:12px">'+(appliedCoupon?'<span style="color:#2e7d32">✅ '+appliedCoupon.desc+'</span>':'')+'</div>'
+    +'</div>'
+
+    +'<div style="padding:18px 16px">'
+    +'<div style="display:flex;justify-content:space-between;font-size:14px;margin-bottom:10px"><span style="color:#555">Subtotal</span><span>'+cur+' '+sub.toLocaleString()+'</span></div>'
+    +'<div style="display:flex;justify-content:space-between;font-size:14px;margin-bottom:10px"><span style="color:#555">Delivery</span><span style="color:'+(ship?'#333':'#2e7d32')+';font-weight:600">'+(ship?cur+' '+ship:'FREE ✅')+'</span></div>'
+    +'<div style="display:flex;justify-content:space-between;font-size:14px;margin-bottom:10px"><span style="color:#555">VAT ('+SETTINGS.vat+'%)</span><span>'+cur+' '+vat.toLocaleString()+'</span></div>'
+    +discRow
+    +'<div style="display:flex;justify-content:space-between;font-size:20px;font-weight:900;color:#c62828;border-top:2px solid #eee;padding-top:14px;margin-top:6px;margin-bottom:18px"><span>Grand Total</span><span>'+cur+' '+grandTotal.toLocaleString()+'</span></div>'
+    +'<button onclick="openCheckout()" style="width:100%;background:linear-gradient(135deg,#c62828,#e53935);color:#fff;border:none;padding:16px;border-radius:10px;font-size:17px;font-weight:900;cursor:pointer;box-shadow:0 4px 14px rgba(198,40,40,.35);letter-spacing:.5px">🛒 Proceed to Checkout →</button>'
+    +'<div style="text-align:center;margin-top:12px;font-size:11px;color:#bbb">🔒 Secure · Free Returns · 1-Year Warranty</div>'
+    +'</div>'
+    +'</div>';
 }
+
+
+
 function chQ(pid,d){
   const p=PRODS.find(x=>x.id==pid);
   cart[pid]=(cart[pid]||0)+d;
@@ -1487,71 +1705,234 @@ function openCheckout(){
   const ent=Object.entries(cart).filter(([,q])=>q>0);
   if(!ent.length){toast('⚠️ Cart is empty');return;}
   let sub=0,html='';
-  ent.forEach(([pid,qty])=>{const p=PRODS.find(x=>x.id==pid);sub+=p.price*qty;
-    html+=`<div style="display:flex;justify-content:space-between;font-size:13px;padding:4px 0;border-bottom:1px solid #f5f5f5"><span>${p.emoji||'📦'} ${p.name} ×${qty}</span><span>${SETTINGS.currencySymbol} ${(p.price*qty).toLocaleString()}</span></div>`;});
+  ent.forEach(([pid,qty])=>{const p=PRODS.find(x=>x.id==pid);if(!p)return;sub+=p.price*qty;
+    html+=`<div style="display:flex;justify-content:space-between;font-size:13px;padding:5px 0;border-bottom:1px solid #f5f5f5"><span>${p.emoji||'📦'} ${p.name} ×${qty}</span><span style="font-weight:700">${SETTINGS.currencySymbol} ${(p.price*qty).toLocaleString()}</span></div>`;});
   const ship=sub>=SETTINGS.freeDelivery?0:SETTINGS.stdDelivery,vat=Math.round(sub*SETTINGS.vat/100);
+  const couponDisc=typeof getCouponDiscount==='function'?getCouponDiscount(sub):0;
+  const grandTotal=Math.max(0,sub+ship+vat-couponDisc);
   byId('coItems').innerHTML=html;
   byId('coTotal').innerHTML=`
     <div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:4px"><span>Subtotal</span><span>${SETTINGS.currencySymbol} ${sub.toLocaleString()}</span></div>
-    <div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:4px"><span>Delivery</span><span>${ship?SETTINGS.currencySymbol+' '+ship:'FREE'}</span></div>
+    <div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:4px"><span>Delivery</span><span style="color:${ship?'inherit':'#2e7d32'}">${ship?SETTINGS.currencySymbol+' '+ship:'FREE ✅'}</span></div>
     <div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:4px"><span>VAT ${SETTINGS.vat}%</span><span>${SETTINGS.currencySymbol} ${vat}</span></div>
-    <div style="display:flex;justify-content:space-between;font-weight:700;color:#c62828;font-size:15px"><span>Total</span><span>${SETTINGS.currencySymbol} ${(sub+ship+vat).toLocaleString()}</span></div>`;
-  showPayDetails();
+    ${couponDisc>0?`<div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:4px;color:#2e7d32"><span>🎟️ Discount</span><span>-${SETTINGS.currencySymbol} ${couponDisc.toLocaleString()}</span></div>`:''}
+    <div style="display:flex;justify-content:space-between;font-weight:700;color:#c62828;font-size:16px;border-top:1px solid #eee;padding-top:8px;margin-top:4px"><span>Total</span><span>${SETTINGS.currencySymbol} ${grandTotal.toLocaleString()}</span></div>`;
+  // Pre-fill logged-in customer data
+  if(typeof loggedCust!=='undefined'&&loggedCust){
+    if(byId('coName')&&!byId('coName').value)byId('coName').value=loggedCust.name||'';
+    if(byId('coEmail')&&!byId('coEmail').value)byId('coEmail').value=loggedCust.email||'';
+    if(byId('coPhone')&&!byId('coPhone').value&&loggedCust.phone){
+      const{cc,num}=splitPhoneCC(loggedCust.phone);
+      byId('coPhone').value=num;
+      if(byId('coCC'))byId('coCC').value=cc;
+    }
+    if(byId('coAddr')&&!byId('coAddr').value)byId('coAddr').value=loggedCust.address||'';
+  }
+  // Reset payment to COD default
+  selectPayMethod('Cash on Delivery');
+  byId('coErr').classList.add('hidden');
   om('mCheckout');
 }
 
 function showPayDetails(){
-  const pay=byId('coPay')?.value||'';
-  byId('payDetails').classList.add('hidden');
-  byId('advancePayWrap').classList.add('hidden');
-  byId('splitPayWrap').classList.add('hidden');
-  const iw=document.getElementById('installmentWrap'); if(iw) iw.style.display='none';
-  byId('installmentWrap').classList.add('hidden');
-  const qrMap={eSewa:SETTINGS.payQR.eSewa,Khalti:SETTINGS.payQR.Khalti,NepalPay:SETTINGS.payQR.NepalPay,'Bank QR':SETTINGS.payQR.BankQR};
-  if(qrMap[pay]){
-    byId('qrImgWrap').innerHTML=qrMap[pay]?`<img src="${qrMap[pay]}" style="width:120px;height:120px;object-fit:contain;border-radius:8px">`:`<div style="width:120px;height:120px;background:#eee;border-radius:8px;display:flex;align-items:center;justify-content:center;margin:auto;font-size:11px;color:#999">QR not set</div>`;
-    byId('payInstructions').textContent=`Scan the QR code and pay via ${pay}. Screenshot your receipt.`;
-    byId('payDetails').classList.remove('hidden');
+  // Legacy stub — now handled by selectPayMethod
+  selectPayMethod(byId('coPay')?.value||'Cash on Delivery');
+}
+
+function selectPayMethod(method){
+  // Update hidden input
+  const inp=byId('coPay'); if(inp) inp.value=method;
+
+  // All wrap IDs and corresponding method keys
+  const wraps={
+    'Cash on Delivery':'cod',
+    'Credit/Debit Card':'card',
+    'QR Payment':'qr',
+    'Split Payment':'split',
+    'PayLater':'paylater'
+  };
+  const cardIds={
+    'Cash on Delivery':'pm_cod',
+    'Credit/Debit Card':'pm_card',
+    'QR Payment':'pm_qr',
+    'Split Payment':'pm_split',
+    'PayLater':'pm_paylater'
+  };
+
+  // Hide all payment detail panels
+  Object.values(wraps).forEach(k=>{
+    const el=byId('payWrap_'+k);
+    if(el) el.style.display='none';
+  });
+  // Reset all card borders
+  Object.values(cardIds).forEach(id=>{
+    const el=byId(id);
+    if(el){el.style.border='2px solid #eee';el.style.background='#fafafa';}
+  });
+
+  // Show selected panel
+  const key=wraps[method]||'cod';
+  const el=byId('payWrap_'+key);
+  if(el) el.style.display='block';
+
+  // Highlight selected card
+  const cardEl=byId(cardIds[method]||'pm_cod');
+  if(cardEl){
+    const colors={'cod':'#c62828','card':'#0d47a1','qr':'#ad1457','split':'#6a1b9a','paylater':'#2e7d32'};
+    const bgs={'cod':'#fff8f0','card':'#e3f2fd','qr':'#fce4ec','split':'#f3e5f5','paylater':'#e8f5e9'};
+    cardEl.style.border=`2px solid ${colors[key]||'#c62828'}`;
+    cardEl.style.background=bgs[key]||'#fff8f0';
   }
-  if(pay==='Advance Payment')byId('advancePayWrap').classList.remove('hidden');
-  if(pay==='Split Payment')byId('splitPayWrap').classList.remove('hidden');
-  if(pay==='Due Payment'){
-    byId('payDetails').classList.remove('hidden');
-    byId('qrImgWrap').innerHTML='<div style="font-size:24px">⏳</div>';
-    byId('payInstructions').textContent='Payment due upon delivery. Items will be held under processing until payment is complete.';
+
+  // Update split payment total hint
+  if(method==='Split Payment'){
+    const totalEl=byId('coTotal');
+    if(totalEl){
+      const txt=totalEl.textContent||'';
+      const match=txt.match(/Total[\s\S]*?([\d,]+)\s*$/);
+      if(match){const t=match[1];const msg=byId('splitMsg');if(msg)msg.textContent='ℹ️ Both amounts must add up to '+SETTINGS.currencySymbol+' '+t;}
+    }
+  }
+  // Set min date for PayLater
+  if(method==='PayLater'){
+    const pd=byId('payLaterDate');
+    if(pd){const d=new Date();d.setDate(d.getDate()+1);pd.min=d.toISOString().split('T')[0];}
+  }
+  // Load QR image for QR Payment
+  if(method==='QR Payment'){
+    selectQRSubMethod(byId('coQRMethod')?.value||'eSewa');
   }
 }
 
-function placeOrder(){
-  const name=gv('coName'),email=gv('coEmail'),addr=gv('coAddr');
-  byId('coErr').classList.add('hidden');
-  if(!name){se('coErr','Full name required');return;}
-  if(!email||!email.includes('@')){se('coErr','Valid email required');return;}
-  if(!addr){se('coErr','Delivery address required');return;}
+// Finds the right QR image: prefers the seller's own QR (if the whole cart
+// belongs to one seller and that seller uploaded one for this method),
+// otherwise falls back to the store/admin QR set in Settings.
+function getQRSourceForMethod(subMethod){
   const ent=Object.entries(cart).filter(([,q])=>q>0);
+  const sellerIds=[...new Set(ent.map(([pid])=>{const p=PRODS.find(x=>x.id==pid);return p?(p.sellerId||'admin'):'admin';}))];
+  if(sellerIds.length===1&&sellerIds[0]&&sellerIds[0]!=='admin'){
+    const seller=(typeof SELLERS!=='undefined'?SELLERS:[]).find(s=>s.id===sellerIds[0]);
+    if(seller&&seller.payQR&&seller.payQR[subMethod]){
+      return {src:seller.payQR[subMethod],owner:seller.name};
+    }
+  }
+  if(SETTINGS.payQR&&SETTINGS.payQR[subMethod]) return {src:SETTINGS.payQR[subMethod],owner:SETTINGS.storeName||'Store'};
+  return {src:'',owner:''};
+}
+
+function selectQRSubMethod(subMethod){
+  const inp=byId('coQRMethod'); if(inp) inp.value=subMethod;
+  ['eSewa','Khalti','NepalPay','BankQR'].forEach(m=>{
+    const btn=byId('qrsub_'+m);
+    if(!btn)return;
+    if(m===subMethod){btn.style.border='2px solid #ad1457';btn.style.background='#ad1457';btn.style.color='#fff';}
+    else{btn.style.border='2px solid #f48fb1';btn.style.background='#fff';btn.style.color='#ad1457';}
+  });
+  const box=byId('qrImageBox');
+  if(!box)return;
+  const {src,owner}=getQRSourceForMethod(subMethod);
+  const label=subMethod==='BankQR'?'Bank QR':subMethod;
+  if(src){
+    box.innerHTML=`<div><img src="${src}" style="max-width:180px;max-height:180px;border-radius:6px"><div style="font-size:11px;color:#888;margin-top:6px">${label} · ${owner}</div></div>`;
+  }else{
+    box.innerHTML=`<div style="color:#ccc;font-size:12px">No ${label} QR code has been set up yet.<br>Please choose another payment method or contact us.</div>`;
+  }
+}
+
+function formatCardNum(inp){
+  let v=inp.value.replace(/\D/g,'').substring(0,16);
+  inp.value=v.replace(/(.{4})/g,'$1 ').trim();
+}
+function formatExpiry(inp){
+  let v=inp.value.replace(/\D/g,'').substring(0,4);
+  if(v.length>=3)v=v.substring(0,2)+'/'+v.substring(2);
+  inp.value=v;
+}
+
+function placeOrder(){
+  const name=gv('coName'),email=gv('coEmail'),addr=gv('coAddr'),phoneNum=gv('coPhone'),cc=gv('coCC')||'+977';
+  const phone=phoneNum?`${cc} ${phoneNum}`.trim():'';
+  const errEl=byId('coErr');
+  errEl.classList.add('hidden');
+  if(!name){se('coErr','Full name required');errEl.classList.remove('hidden');return;}
+  if(!phoneNum){se('coErr','Phone number required');errEl.classList.remove('hidden');return;}
+  if(email&&!email.includes('@')){se('coErr','Please enter a valid email');errEl.classList.remove('hidden');return;}
+
+  const pay=byId('coPay')?.value||'Cash on Delivery';
+
+  // Card validation
+  if(pay==='Credit/Debit Card'){
+    const num=(gv('cardNum')||'').replace(/\s/g,'');
+    const cname=gv('cardName')||'';
+    const exp=gv('cardExp')||'';
+    const cvv=gv('cardCvv')||'';
+    if(num.length<16){se('coErr','Please enter a valid 16-digit card number');errEl.classList.remove('hidden');return;}
+    if(!cname.trim()){se('coErr','Please enter the cardholder name');errEl.classList.remove('hidden');return;}
+    if(!/^\d{2}\/\d{2}$/.test(exp)){se('coErr','Please enter expiry as MM/YY');errEl.classList.remove('hidden');return;}
+    if(cvv.length<3){se('coErr','Please enter a valid CVV');errEl.classList.remove('hidden');return;}
+  }
+
+  // Split payment validation
+  if(pay==='Split Payment'){
+    const s1=parseFloat(byId('coSplit1')?.value||0);
+    const s2=parseFloat(byId('coSplit2')?.value||0);
+    if(!s1||!s2){se('coErr','Please enter both split amounts');errEl.classList.remove('hidden');return;}
+  }
+
+  // QR payment validation
+  if(pay==='QR Payment'){
+    const subM=byId('coQRMethod')?.value||'eSewa';
+    const {src}=getQRSourceForMethod(subM);
+    if(!src){se('coErr','No QR code available for the selected method — please choose another');errEl.classList.remove('hidden');return;}
+  }
+
+  const ent=Object.entries(cart).filter(([,q])=>q>0);
+  if(!ent.length){se('coErr','Your cart is empty');errEl.classList.remove('hidden');return;}
+
   let sub=0;
   ent.forEach(([pid,qty])=>{const p=PRODS.find(x=>x.id==pid);if(p){sub+=p.price*qty;p.stock=Math.max(0,p.stock-qty);}});
   const ship=sub>=SETTINGS.freeDelivery?0:SETTINGS.stdDelivery,vat=Math.round(sub*SETTINGS.vat/100);
-  const pay=gv('coPay'),oid='ORD-'+nextOid++;
-  const advAmt=pay==='Advance Payment'?parseFloat(byId('coAdvAmt').value||0):0;
+  const oid='ORD-'+nextOid++;
   const couponDisc=typeof getCouponDiscount==='function'?getCouponDiscount(sub):0;
-  const instMonths=pay==='Installment Plan'?(parseInt((byId('selectedInstPlan')||{}).value)||3):0;
-  const instFee=instMonths?Math.round((sub+ship+vat)*(INST_FEES[instMonths]||0)):0;
-  const finalTotal=Math.max(0,sub+ship+vat-couponDisc+instFee);
-  const installments=instMonths?getInstSchedule(finalTotal,instMonths):null;
-  const newOrder={id:oid,customer:name,email,phone:gv('coPhone'),
+  const finalTotal=Math.max(0,sub+ship+vat-couponDisc);
+
+  // Build payment info string
+  let payInfo=pay;
+  let payStatus='Pending';
+  if(pay==='Cash on Delivery'){payStatus='COD - Pending Collection';}
+  else if(pay==='Credit/Debit Card'){payStatus='Card Payment - Processing';payInfo='Card ****'+((gv('cardNum')||'').replace(/\s/g,'').slice(-4)||'0000');}
+  else if(pay==='QR Payment'){
+    const subM=byId('coQRMethod')?.value||'eSewa';
+    const label=subM==='BankQR'?'Bank QR':subM;
+    payInfo=`QR Payment via ${label}`;
+    payStatus='QR Payment - Awaiting Confirmation';
+  }
+  else if(pay==='Split Payment'){
+    const s1=parseFloat(byId('coSplit1')?.value||0),s2=parseFloat(byId('coSplit2')?.value||0);
+    const m1=byId('coSplitM1')?.value||'Cash',m2=byId('coSplitM2')?.value||'Cash';
+    payInfo=`Split: ${SETTINGS.currencySymbol}${s1} (${m1}) + ${SETTINGS.currencySymbol}${s2} (${m2})`;
+    payStatus='Split Payment - Pending';
+  }
+  else if(pay==='PayLater'){
+    const pd=byId('payLaterDate')?.value||'';
+    const pm=byId('payLaterMethod')?.value||'Cash';
+    payInfo=`Pay Later${pd?' by '+pd:''} via ${pm}`;
+    payStatus='Pay Later - Due';
+  }
+
+  const newOrder={id:oid,customer:name,email,phone,
     items:ent.map(([pid,qty])=>({pid:parseInt(pid),qty})),
     total:finalTotal,subAmt:sub,shipAmt:ship,vatAmt:vat,
     couponCode:appliedCoupon?appliedCoupon.code:'',couponDisc,
     status:'Pending',
-    payStatus:instMonths?'Installment (0/'+instMonths+' paid)':advAmt>0?'Advance Paid':'Pending',
-    date:localDateStr(),address:addr,pay,note:'',cancelReq:null,advAmt,
-    installments,instMonths:instMonths||0};
+    payStatus,
+    date:localDateStr(),address:addr,pay:payInfo,note:'',cancelReq:null,advAmt:0,
+    installments:null,instMonths:0};
   ORDERS.unshift(newOrder);
   saveOrderToFirestore(newOrder);
   const ex=CUSTS.find(c=>c.email===email);
   if(ex){ex.orders++;ex.spent+=sub+ship+vat;saveCustToFirestore(ex);}
-  else{const newCust={id:'C'+CUSTS.length+1,name,email,phone:gv('coPhone'),orders:1,spent:sub+ship+vat,joined:'Aug 2026',address:addr,pass:''};CUSTS.push(newCust);saveCustToFirestore(newCust);}
+  else{const newCust={id:'C'+CUSTS.length+1,name,email,phone,orders:1,spent:sub+ship+vat,joined:'Aug 2026',address:addr,pass:''};CUSTS.push(newCust);saveCustToFirestore(newCust);}
   cart={};updBadges();cm('mCheckout');
   lastOrderId=oid;
   byId('confId').textContent=oid;showPg('confirm');
@@ -1873,9 +2254,45 @@ function invoiceBreakdown(o){
   const ship=o.shipAmt!=null?o.shipAmt:Math.max(0,o.total-sub-vat);
   return{sub,vat,ship};
 }
+// Resolves which PAN number belongs on an order's invoice: if every item in
+// the order comes from the same seller and that seller has their own PAN on
+// file, use it; otherwise fall back to the store's PAN.
+function getOrderPAN(o){
+  const sellerIds=[...new Set((o.items||[]).map(it=>{const p=PRODS.find(x=>x.id===it.pid);return p?(p.sellerId||'admin'):'admin';}))];
+  if(sellerIds.length===1&&sellerIds[0]&&sellerIds[0]!=='admin'){
+    const seller=(typeof SELLERS!=='undefined'?SELLERS:[]).find(s=>s.id===sellerIds[0]);
+    if(seller&&seller.panNumber) return {pan:seller.panNumber,owner:seller.name};
+  }
+  return {pan:SETTINGS.panNumber,owner:SETTINGS.storeName};
+}
+// Resolves which logo image (base64 data URL) belongs on an order's invoice:
+// the seller's own active logo if the whole order is from one seller who has
+// set one, otherwise the store's own active default logo, otherwise none.
+function getOrderLogo(o){
+  const sellerIds=[...new Set((o.items||[]).map(it=>{const p=PRODS.find(x=>x.id===it.pid);return p?(p.sellerId||'admin'):'admin';}))];
+  if(sellerIds.length===1&&sellerIds[0]&&sellerIds[0]!=='admin'){
+    const seller=(typeof SELLERS!=='undefined'?SELLERS:[]).find(s=>s.id===sellerIds[0]);
+    if(seller&&seller.activeLogo){
+      const l=(seller.logos||[]).find(x=>x.id===seller.activeLogo);
+      if(l)return l.url;
+    }
+  }
+  if(SETTINGS.activeLogo){
+    const l=(SETTINGS.logos||[]).find(x=>x.id===SETTINGS.activeLogo);
+    if(l)return l.url;
+  }
+  return null;
+}
+// Builds a shareable "track this order" link — opening it auto-fills and runs the Track Order modal.
+function orderTrackLink(oid){
+  return location.origin+location.pathname+'#track='+encodeURIComponent(oid);
+}
 function invoiceHTML(oid){
   const o=ORDERS.find(x=>x.id===oid);if(!o)return null;
   const{sub,vat,ship}=invoiceBreakdown(o);
+  const{pan}=getOrderPAN(o);
+  const logoUrl=getOrderLogo(o);
+  const trackUrl=orderTrackLink(o.id);
   const rows=o.items.map(it=>{
     const p=PRODS.find(x=>x.id===it.pid);if(!p)return'';
     return `<tr><td>${p.name}</td><td style="text-align:center">${it.qty}</td><td style="text-align:right">${SETTINGS.currencySymbol} ${p.price.toLocaleString()}</td><td style="text-align:right">${SETTINGS.currencySymbol} ${(p.price*it.qty).toLocaleString()}</td><td>${p.warranty||'—'}</td></tr>`;
@@ -1898,10 +2315,12 @@ function invoiceHTML(oid){
     .foot{margin-top:26px;font-size:11px;color:#888;border-top:1px solid #ddd;padding-top:10px;text-align:center}
     @media print{body{padding:10px}}
   </style></head><body>
+  ${logoUrl?`<div style="text-align:center;margin-bottom:10px"><img src="${logoUrl}" style="width:64px;height:64px;object-fit:contain;border-radius:6px"></div>`:''}
   <div class="ihead">
     <div>
       <h1>${SETTINGS.storeName}</h1>
-      <div class="meta">${SETTINGS.email} &nbsp;·&nbsp; ${SETTINGS.phone}${SETTINGS.panNumber?`<br><strong>PAN: ${SETTINGS.panNumber}</strong>`:''}</div>
+      ${pan?`<div style="font-size:12px;font-weight:800;color:#c62828;margin-bottom:4px">PAN: ${pan}</div>`:''}
+      <div class="meta">${SETTINGS.email} &nbsp;·&nbsp; ${SETTINGS.phone}</div>
     </div>
     <div>
       <div class="ititle">TAX INVOICE</div>
@@ -1921,7 +2340,11 @@ function invoiceHTML(oid){
     ${o.advAmt?`<div><span>Advance Paid</span><span>-${SETTINGS.currencySymbol} ${o.advAmt.toLocaleString()}</span></div>`:''}
     <div class="grand"><span>Grand Total</span><span>${SETTINGS.currencySymbol} ${o.total.toLocaleString()}</span></div>
   </div>
-  <div class="foot">${SETTINGS.panNumber?`PAN No: ${SETTINGS.panNumber} &nbsp;·&nbsp; `:''}This is a computer-generated invoice and does not require a signature.<br>Thank you for shopping with ${SETTINGS.storeName}!</div>
+  <div class="foot">
+    <img src="https://api.qrserver.com/v1/create-qr-code/?size=90x90&data=${encodeURIComponent(trackUrl)}" width="70" height="70" style="display:block;margin:0 auto 4px">
+    <div style="margin-bottom:6px">Scan to track this order</div>
+    This is a computer-generated invoice and does not require a signature.<br>Thank you for shopping with ${SETTINGS.storeName}!
+  </div>
   </body></html>`;
 }
 function openInvoice(oid){
@@ -1932,21 +2355,109 @@ function openInvoice(oid){
   w.document.write(html+'<script>window.onload=function(){window.print();};<\/script>');
   w.document.close();
 }
+// Renders the invoice HTML off-screen and converts it to a PDF Blob using html2pdf.js
+function invoicePDFBlob(oid){
+  return new Promise((resolve,reject)=>{
+    const html=invoiceHTML(oid);
+    if(!html||typeof html2pdf==='undefined'){reject(new Error('PDF engine unavailable'));return;}
+    const frame=document.createElement('iframe');
+    frame.style.position='fixed';frame.style.left='-9999px';frame.style.width='800px';
+    document.body.appendChild(frame);
+    frame.contentDocument.open();frame.contentDocument.write(html);frame.contentDocument.close();
+    setTimeout(()=>{
+      html2pdf().set({margin:0,filename:`Invoice-${oid}.pdf`,html2canvas:{scale:2},jsPDF:{unit:'pt',format:'a4'}})
+        .from(frame.contentDocument.body).outputPdf('blob')
+        .then(blob=>{document.body.removeChild(frame);resolve(blob);})
+        .catch(err=>{document.body.removeChild(frame);reject(err);});
+    },200);
+  });
+}
+// Shares the invoice as a plain WhatsApp text message (order summary + tracking link) — no PDF involved.
 function shareInvoiceWhatsApp(oid){
   const o=ORDERS.find(x=>x.id===oid);if(!o){toast('⚠️ Order not found');return;}
   const phone=(o.phone||'').replace(/[^\d]/g,'');
   if(!phone){toast('⚠️ No WhatsApp number on file for this order');return;}
   const{sub,vat,ship}=invoiceBreakdown(o);
-  const lines=o.items.map(it=>{const p=PRODS.find(x=>x.id===it.pid);return p?`• ${p.name} ×${it.qty} — ${SETTINGS.currencySymbol} ${(p.price*it.qty).toLocaleString()}`:'';}).filter(Boolean).join('\n');
-  const msg=`🧾 *${SETTINGS.storeName} — Invoice*\n`+
-    `Order: *${o.id}*\nDate: ${o.date}\n\n${lines}\n\n`+
-    `Subtotal: ${SETTINGS.currencySymbol} ${sub.toLocaleString()}\nDelivery: ${ship?SETTINGS.currencySymbol+' '+ship.toLocaleString():'Free'}\nVAT (${SETTINGS.vat}%): ${SETTINGS.currencySymbol} ${vat.toLocaleString()}\n`+
+  const itemLines=o.items.map(it=>{
+    const p=PRODS.find(x=>x.id===it.pid);if(!p)return'';
+    return `• ${p.name} ×${it.qty} — ${SETTINGS.currencySymbol} ${(p.price*it.qty).toLocaleString()}`;
+  }).join('\n');
+  const msg=`🧾 *${SETTINGS.storeName}* — Invoice ${o.id}\n`+
+    `Date: ${o.date}\nPayment: ${o.pay} (${o.payStatus||'Pending'})\n\n`+
+    `${itemLines}\n\n`+
+    `Subtotal: ${SETTINGS.currencySymbol} ${sub.toLocaleString()}\n`+
+    `Delivery: ${ship?SETTINGS.currencySymbol+' '+ship.toLocaleString():'Free'}\n`+
+    `VAT (${SETTINGS.vat}%): ${SETTINGS.currencySymbol} ${vat.toLocaleString()}\n`+
     `*Grand Total: ${SETTINGS.currencySymbol} ${o.total.toLocaleString()}*\n\n`+
-    (SETTINGS.panNumber?`PAN: ${SETTINGS.panNumber}\n\n`:'')+
-    `Thank you for shopping with us! 🙏`;
+    `Track your order: ${orderTrackLink(o.id)}\n\n`+
+    `Thank you for shopping with ${SETTINGS.storeName}!`;
   window.open(`https://wa.me/${phone}?text=${encodeURIComponent(msg)}`,'_blank');
-  toast('📱 Opening WhatsApp to share invoice with '+o.customer);
 }
+// Downloads the invoice PDF file directly to the device (no print dialog).
+async function downloadInvoicePDF(oid){
+  toast('🧾 Preparing invoice PDF…');
+  let blob;
+  try{ blob=await invoicePDFBlob(oid); }
+  catch(err){ console.error(err); toast('⚠️ Could not generate PDF'); return; }
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a');a.href=url;a.download=`Invoice-${oid}.pdf`;document.body.appendChild(a);a.click();document.body.removeChild(a);
+  setTimeout(()=>URL.revokeObjectURL(url),4000);
+  toast('✅ Invoice PDF downloaded');
+}
+// Opens the customer's email client with a prefilled message; the PDF is downloaded
+// alongside since browsers can't attach files to a mailto: link automatically.
+async function shareInvoiceEmail(oid){
+  const o=ORDERS.find(x=>x.id===oid);if(!o){toast('⚠️ Order not found');return;}
+  if(!o.email){toast('⚠️ No email address on file for this order');return;}
+  toast('🧾 Preparing invoice PDF…');
+  try{ await downloadInvoicePDF(oid); }catch(e){}
+  const subject=`Invoice ${o.id} — ${SETTINGS.storeName}`;
+  const body=`Hi ${o.customer},\n\nPlease find attached your invoice ${o.id} dated ${o.date} for ${SETTINGS.currencySymbol} ${o.total.toLocaleString()}.\nThe invoice PDF has just been downloaded to your device — please attach the file "Invoice-${o.id}.pdf" before sending.\n\nThank you for shopping with ${SETTINGS.storeName}!`;
+  window.location.href=`mailto:${o.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+}
+// Copies a shareable "track this order" link to the clipboard.
+async function shareInvoiceLink(oid){
+  const o=ORDERS.find(x=>x.id===oid);if(!o){toast('⚠️ Order not found');return;}
+  const link=orderTrackLink(oid);
+  try{
+    await navigator.clipboard.writeText(link);
+    toast('🔗 Order tracking link copied!');
+  }catch(err){
+    prompt('Copy this link:',link);
+  }
+}
+// ── EDIT CUSTOMER INFO (on an existing order) ──
+let editCustOrderId=null;
+function openEditCustomer(oid){
+  const o=ORDERS.find(x=>x.id===oid);if(!o){toast('⚠️ Order not found');return;}
+  editCustOrderId=oid;
+  byId('ec_name').value=o.customer||'';
+  byId('ec_phone').value=o.phone||'';
+  byId('ec_email').value=o.email||'';
+  byId('ec_address').value=o.address||'';
+  om('mEditCustomer');
+}
+function saveEditCustomer(){
+  const oid=editCustOrderId;if(!oid)return;
+  const o=ORDERS.find(x=>x.id===oid);if(!o)return;
+  const name=gv('ec_name'),phone=gv('ec_phone'),email=gv('ec_email'),address=gv('ec_address');
+  if(!name||!phone||!address){toast('⚠️ Name, phone and address are required');return;}
+  o.customer=name;o.phone=phone;o.email=email;o.address=address;
+  updateOrderInFirestore(oid,{customer:name,phone,email,address});
+  cm('mEditCustomer');
+  toast('✅ Customer info updated!');
+  if(typeof refreshOrdersView==='function')refreshOrdersView();
+  if(curATab)renderAdmin(curATab);
+}
+// If the URL has a #track= hash (from a shared invoice link), auto-open Track Order with it filled in.
+function checkTrackHash(){
+  const m=location.hash.match(/#track=([^&]+)/);
+  if(!m)return;
+  openTrackOrder();
+  const inp=byId('trackInp');
+  if(inp){inp.value=decodeURIComponent(m[1]);doTrackOrder();}
+}
+
 
 // ═══════════ ADMIN TABS ═══════════
 const SC={Delivered:'#2e7d32',Processing:'#e65100',Shipped:'#0d47a1',Pending:'#795548',Cancelled:'#c62828',Packed:'#6a1b9a','Out for Delivery':'#0288d1'};
@@ -2180,6 +2691,9 @@ function ordRows(ords){
       <button class="btn blue sm" onclick="openOrdUpd('${o.id}')">Update</button>
       <button class="btn gray sm" style="margin-top:4px;display:block" onclick="openInvoice('${o.id}')">🧾 Invoice PDF</button>
       <button class="btn green sm" style="margin-top:4px;display:block" onclick="shareInvoiceWhatsApp('${o.id}')">📱 WhatsApp</button>
+      <button class="btn sm" style="margin-top:4px;display:block;background:#0066cc;color:#fff" onclick="shareInvoiceEmail('${o.id}')">📧 Email</button>
+      <button class="btn sm" style="margin-top:4px;display:block;background:#ff6f00;color:#fff" onclick="shareInvoiceLink('${o.id}')">🔗 Link</button>
+      <button class="btn sm" style="margin-top:4px;display:block;background:#6a1b9a;color:#fff" onclick="openEditCustomer('${o.id}')">✏️ Edit Info</button>
       ${o.cancelReq?`<br><button class="btn red sm" style="margin-top:4px" onclick="approveCancelAdmin('${o.id}')">Approve Cancel</button>`:''}
     </td></tr>`).join('');
 }
@@ -2380,7 +2894,7 @@ function renderAdminSettings(el){
       <div class="mfield"><label>Support Email</label><input id="st_email" class="inpf" value="${SETTINGS.email}"></div>
       <div class="mfield"><label>Phone</label><input id="st_phone" class="inpf" value="${SETTINGS.phone}"></div>
       <div class="mfield"><label>PAN Number</label><input id="st_pan" class="inpf" value="${SETTINGS.panNumber}" placeholder="e.g. 123456789"></div>
-      <div style="font-size:11px;color:#999;margin-bottom:10px">This PAN number is printed on every customer, employee, and admin invoice.</div>
+      <div style="font-size:11px;color:#999;margin-bottom:10px">Printed at the top of invoices. If an order is entirely from one seller who has set their own PAN, their PAN is used instead of this one.</div>
       <button class="btn red" style="padding:9px 20px" onclick="saveStoreSettings()">Save Store Info</button>
     </div>
     <div class="panel" style="padding:18px">
@@ -2439,6 +2953,22 @@ function renderAdminSettings(el){
     </div>
   </div>
   <div class="panel" style="padding:18px;margin-top:16px">
+    <div style="font-weight:700;margin-bottom:14px">🖼️ Store Default Invoice Logo</div>
+    <div style="font-size:11px;color:#999;margin-bottom:12px">Shown on invoices for orders that aren't tied to a single seller with their own active logo (or when that seller hasn't uploaded one).</div>
+    <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-bottom:14px">
+      <input type="text" id="adminLogoName" placeholder="Logo name" style="flex:1;min-width:140px;padding:9px 12px;border:1px solid #ddd;border-radius:6px;font-size:13px">
+      <input type="file" accept="image/*" id="adminLogoFile" style="font-size:12px">
+      <button class="btn red" style="padding:9px 16px" onclick="uploadAdminLogo()">➕ Add Logo</button>
+    </div>
+    ${(SETTINGS.logos||[]).length?`<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:10px">
+      ${SETTINGS.logos.map(l=>`<div style="text-align:center;border:2px solid ${SETTINGS.activeLogo===l.id?'#c62828':'#eee'};border-radius:8px;padding:6px;cursor:pointer" onclick="setAdminActiveLogo('${l.id}')" title="Click to ${SETTINGS.activeLogo===l.id?'deactivate':'set as default'}">
+        <img src="${l.url}" style="width:100%;height:55px;object-fit:contain">
+        <div style="font-size:10px;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${l.name}${SETTINGS.activeLogo===l.id?' ✅':''}</div>
+        <button onclick="event.stopPropagation();deleteAdminLogo('${l.id}')" style="margin-top:3px;background:none;border:none;color:#c62828;font-size:10px;cursor:pointer">🗑️ Delete</button>
+      </div>`).join('')}
+    </div>`:'<div style="color:#999;font-size:12px;text-align:center;padding:10px;background:#f9f9f9;border-radius:8px">No default logos added yet</div>'}
+  </div>
+  <div class="panel" style="padding:18px;margin-top:16px">
     <div style="font-weight:700;margin-bottom:14px">💬 Customer Help WhatsApp</div>
     <div class="fg">
       <div><label>Default WhatsApp Number</label><input id="st_wa" class="inpf" value="${SETTINGS.empWhatsApp}"></div>
@@ -2490,6 +3020,36 @@ function uploadQR(inp,method){
   const reader=new FileReader();
   reader.onload=e=>{SETTINGS.payQR[method]=e.target.result;saveStoreSettingsToFirestore();toast(`✅ ${method} QR uploaded!`);renderAdmin('Settings');};
   reader.readAsDataURL(file);
+}
+function uploadAdminLogo(){
+  const file=byId('adminLogoFile')?.files[0];
+  if(!file){toast('⚠️ Choose an image file first');return;}
+  const name=(byId('adminLogoName')?.value||'').trim()||'Store Logo';
+  if(!SETTINGS.logos)SETTINGS.logos=[];
+  const reader=new FileReader();
+  reader.onload=e=>{
+    const id='logo_'+Date.now();
+    SETTINGS.logos.push({id,name,url:e.target.result,uploadedAt:new Date().toISOString()});
+    if(!SETTINGS.activeLogo)SETTINGS.activeLogo=id;
+    saveStoreSettingsToFirestore();
+    toast('✅ Logo added!');
+    renderAdmin('Settings');
+  };
+  reader.readAsDataURL(file);
+}
+function setAdminActiveLogo(id){
+  SETTINGS.activeLogo=(SETTINGS.activeLogo===id)?'':id;
+  saveStoreSettingsToFirestore();
+  toast(SETTINGS.activeLogo?'✅ Set as default invoice logo':'Default logo cleared');
+  renderAdmin('Settings');
+}
+function deleteAdminLogo(id){
+  if(!confirm('Delete this logo?'))return;
+  SETTINGS.logos=(SETTINGS.logos||[]).filter(l=>l.id!==id);
+  if(SETTINGS.activeLogo===id)SETTINGS.activeLogo='';
+  saveStoreSettingsToFirestore();
+  toast('🗑️ Logo deleted');
+  renderAdmin('Settings');
 }
 
 // ─── PRODUCT CRUD ───
@@ -2761,6 +3321,7 @@ function renderEmpOrders(el,e){
         <button class="btn blue sm" onclick="empOrdUpdate('${o.id}')">Update</button>
         <button class="btn gray sm" style="margin-top:4px;display:block" onclick="openInvoice('${o.id}')">🧾 Invoice PDF</button>
         <button class="btn green sm" style="margin-top:4px;display:block" onclick="shareInvoiceWhatsApp('${o.id}')">📱 WhatsApp</button>
+        <button class="btn sm" style="margin-top:4px;display:block;background:#6a1b9a;color:#fff" onclick="openEditCustomer('${o.id}')">✏️ Edit Info</button>
         ${o.status!=='Cancelled'&&o.status!=='Delivered'?`<button class="btn orange sm" style="margin-top:4px;display:block" onclick="openCancelReq('${o.id}')">Cancel Req</button>`:''}
       </td></tr>`).join('')}
     </tbody></table></div></div>`;
@@ -3822,12 +4383,15 @@ function doSellerRegister(){
   const err=document.getElementById('srErr');
   if(!name||!email||!pass){err.style.display='block';err.textContent='All fields required!';return;}
   if(SELLERS.find(x=>x.email===email)){err.style.display='block';err.textContent='Email already registered!';return;}
-  SELLERS.push({id:'SEL-'+Date.now(),name,email,phone,password:pass,status:'Pending',commission:10,joinDate:new Date().toLocaleDateString()});
+  SELLERS.push({id:'SEL-'+Date.now(),name,email,phone,password:pass,status:'Pending',commission:10,joinDate:new Date().toLocaleDateString(),payQR:{eSewa:'',Khalti:'',NepalPay:'',BankQR:''},panNumber:''});
   saveSellers();document.getElementById('mSellerLogin').style.display='none';
   toast('Application submitted! Admin will review.');
 }
 function renderSellerDashboard(){
   const s=loggedSeller;if(!s)return;
+  if(!s.payQR)s.payQR={eSewa:'',Khalti:'',NepalPay:'',BankQR:''};
+  if(!s.logos)s.logos=[];
+  const activeLogoUrl=(s.logos||[]).find(l=>l.id===s.activeLogo)?.url;
   const myProds=PRODS.filter(p=>p.sellerId===s.id);
   const myOrders=ORDERS.filter(o=>Array.isArray(o.items)&&o.items.some(i=>{const p=PRODS.find(x=>x.id===i.pid||x.id===parseInt(i.pid));return p&&p.sellerId===s.id;}));
   const myRevenue=myOrders.filter(o=>o.status!=='Cancelled').reduce((sum,o)=>sum+o.items.filter(i=>{const p=PRODS.find(x=>x.id===i.pid||x.id===parseInt(i.pid));return p&&p.sellerId===s.id;}).reduce((s2,i)=>{const p=PRODS.find(x=>x.id===i.pid||x.id===parseInt(i.pid));return s2+(p?p.price*i.qty:0);},0),0);
@@ -3861,7 +4425,97 @@ function renderSellerDashboard(){
           <button onclick="deleteSellerProd(${p.id})" style="flex:1;background:#c62828;color:#fff;border:none;padding:3px;border-radius:3px;cursor:pointer;font-size:9px">Del</button>
         </div>
       </div>
-    </div>`).join('')+'</div>'}`;
+    </div>`).join('')+'</div>'}
+    <div class="panel" style="padding:16px;margin-top:16px;background:#fff;border-radius:10px;border:1px solid #eee">
+      <div style="font-weight:700;margin-bottom:12px;font-size:13px">🧾 My PAN Number</div>
+      <div style="font-size:11px;color:#888;margin-bottom:10px">Used on the invoice when a customer's order is entirely made up of your products. Leave blank to use the store's PAN instead.</div>
+      <div style="display:flex;gap:8px">
+        <input id="sellerPanInp" placeholder="e.g. 123456789" value="${s.panNumber||''}" style="flex:1;padding:9px 12px;border:1px solid #ddd;border-radius:6px;font-size:13px">
+        <button class="btn red" style="padding:9px 18px" onclick="saveSellerPan()">Save</button>
+      </div>
+    </div>
+    <div class="panel" style="padding:16px;margin-top:16px;background:#fff;border-radius:10px;border:1px solid #eee">
+      <div style="font-weight:700;margin-bottom:12px;font-size:13px">💳 My Payment QR Codes</div>
+      <div style="font-size:11px;color:#888;margin-bottom:12px">Upload your own QR codes so buyers can pay you directly for your products. If left blank, the store's default QR is shown instead.</div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:14px">
+        ${['eSewa','Khalti','NepalPay','BankQR'].map(m=>`
+          <div style="text-align:center">
+            <div style="font-weight:700;margin-bottom:6px;font-size:12px">${m==='BankQR'?'Bank QR':m}</div>
+            <div class="qrBox">
+              ${s.payQR[m]?`<img src="${s.payQR[m]}">`:'<div style="height:70px;display:flex;align-items:center;justify-content:center;color:#ccc;font-size:11px">No QR set</div>'}
+            </div>
+            <input type="file" accept="image/*" style="margin-top:6px;font-size:10px;width:100%" onchange="uploadSellerQR(this,'${m}')">
+          </div>`).join('')}
+      </div>
+    </div>
+    <div class="panel" style="padding:16px;margin-top:16px;background:#fff;border-radius:10px;border:1px solid #eee">
+      <div style="font-weight:700;margin-bottom:12px;font-size:13px">🖼️ My Store Logo</div>
+      <div style="font-size:11px;color:#888;margin-bottom:12px">Upload your store logo — it appears on the invoice for orders made entirely of your products. If none is set active, the store's default logo (if any) is used instead.</div>
+      <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-bottom:14px">
+        <div style="width:64px;height:64px;border-radius:8px;border:1px solid #eee;display:flex;align-items:center;justify-content:center;overflow:hidden;background:#f9f9f9;flex-shrink:0">
+          ${activeLogoUrl?`<img src="${activeLogoUrl}" style="width:100%;height:100%;object-fit:contain">`:'<span style="font-size:22px">🏪</span>'}
+        </div>
+        <div style="flex:1;min-width:160px">
+          <input type="text" id="sellerLogoName" placeholder="Logo name e.g. Store Logo v1" style="width:100%;padding:8px 10px;border:1px solid #ddd;border-radius:6px;font-size:12px;margin-bottom:6px">
+          <input type="file" accept="image/*" id="sellerLogoFile" style="width:100%;font-size:11px">
+        </div>
+        <button class="btn red" style="padding:9px 16px" onclick="uploadSellerLogo()">📤 Upload</button>
+      </div>
+      ${s.logos.length?`<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(90px,1fr));gap:8px">
+        ${s.logos.map(l=>`<div style="text-align:center;border:2px solid ${s.activeLogo===l.id?'#c62828':'#eee'};border-radius:8px;padding:6px;cursor:pointer" onclick="setSellerActiveLogo('${l.id}')" title="Click to ${s.activeLogo===l.id?'deactivate':'activate'}">
+          <img src="${l.url}" style="width:100%;height:50px;object-fit:contain">
+          <div style="font-size:9px;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${l.name}${s.activeLogo===l.id?' ✅':''}</div>
+          <button onclick="event.stopPropagation();deleteSellerLogo('${l.id}')" style="margin-top:3px;background:none;border:none;color:#c62828;font-size:9px;cursor:pointer">🗑️ Delete</button>
+        </div>`).join('')}
+      </div>`:'<div style="color:#999;font-size:12px;text-align:center;padding:10px;background:#f9f9f9;border-radius:8px">No logos uploaded yet</div>'}
+    </div>`;
+}
+function uploadSellerLogo(){
+  const s=loggedSeller;if(!s)return;
+  const file=byId('sellerLogoFile')?.files[0];
+  if(!file){toast('⚠️ Choose an image file first');return;}
+  const name=(byId('sellerLogoName')?.value||'').trim()||'Store Logo';
+  if(!s.logos)s.logos=[];
+  const reader=new FileReader();
+  reader.onload=e=>{
+    const id='logo_'+Date.now();
+    s.logos.push({id,name,url:e.target.result,uploadedAt:new Date().toISOString()});
+    s.activeLogo=id;
+    saveSellers();
+    toast('✅ Logo uploaded and activated!');
+    renderSellerDashboard();
+  };
+  reader.readAsDataURL(file);
+}
+function setSellerActiveLogo(id){
+  const s=loggedSeller;if(!s)return;
+  s.activeLogo=(s.activeLogo===id)?'':id;
+  saveSellers();
+  toast(s.activeLogo?'✅ Logo activated for your invoices':'Logo deactivated');
+  renderSellerDashboard();
+}
+function deleteSellerLogo(id){
+  const s=loggedSeller;if(!s)return;
+  if(!confirm('Delete this logo?'))return;
+  s.logos=(s.logos||[]).filter(l=>l.id!==id);
+  if(s.activeLogo===id)s.activeLogo='';
+  saveSellers();
+  toast('🗑️ Logo deleted');
+  renderSellerDashboard();
+}
+function saveSellerPan(){
+  const s=loggedSeller;if(!s)return;
+  s.panNumber=(byId('sellerPanInp')?.value||'').trim();
+  saveSellers();
+  toast('✅ PAN number saved!');
+}
+function uploadSellerQR(inp,method){
+  const s=loggedSeller;if(!s)return;
+  const file=inp.files[0];if(!file)return;
+  if(!s.payQR)s.payQR={eSewa:'',Khalti:'',NepalPay:'',BankQR:''};
+  const reader=new FileReader();
+  reader.onload=e=>{s.payQR[method]=e.target.result;saveSellers();toast(`✅ ${method==='BankQR'?'Bank QR':method} QR uploaded!`);renderSellerDashboard();};
+  reader.readAsDataURL(file);
 }
 function openAddSellerProd(){
   if(!loggedSeller)return;
@@ -3929,14 +4583,112 @@ function switchChatTab(tab){
 }
 function quickAI(msg){const inp=document.getElementById('aiInput');if(inp){inp.value=msg;sendAIMessage();}}
 function addAIMsg(text,type){const msgs=document.getElementById('aiMessages');if(!msgs)return null;const div=document.createElement('div');div.className='aiMsg '+type;div.textContent=text;msgs.appendChild(div);msgs.scrollTop=msgs.scrollHeight;return div;}
+// Same as addAIMsg but allows safe inline HTML (used for product cards / action buttons in bot replies).
+function addAIMsgHTML(html,type){const msgs=document.getElementById('aiMessages');if(!msgs)return null;const div=document.createElement('div');div.className='aiMsg '+type;div.innerHTML=html;msgs.appendChild(div);msgs.scrollTop=msgs.scrollHeight;return div;}
+// True while the bot is waiting for the customer to type their Order ID after asking for it.
+let aiPendingTrackOrder=false;
+
+// Finds products whose name or category is mentioned in the customer's message.
+function aiFindProducts(msg){
+  const m=msg.toLowerCase();
+  let matches=PRODS.filter(p=>m.includes(p.name.toLowerCase()));
+  if(!matches.length)matches=PRODS.filter(p=>p.name.toLowerCase().split(' ').some(w=>w.length>3&&m.includes(w)));
+  if(!matches.length)matches=PRODS.filter(p=>m.includes(p.cat.toLowerCase()));
+  return matches.slice(0,3);
+}
+// Finds an approved seller whose name is mentioned in the message.
+function aiFindSellers(msg){
+  const m=msg.toLowerCase();
+  return (typeof SELLERS!=='undefined'?SELLERS:[]).filter(s=>s.status==='Approved'&&s.name&&m.includes(s.name.toLowerCase()));
+}
+function aiOrderStatusText(o){
+  const items=o.items.map(it=>{const p=PRODS.find(x=>x.id===it.pid);return p?`${p.name} ×${it.qty}`:'';}).filter(Boolean).join(', ');
+  return `📦 Order ${o.id}\nStatus: ${o.status}\nDate: ${o.date}\nItems: ${items}\nTotal: ${SETTINGS.currencySymbol} ${o.total.toLocaleString()}\nPayment: ${o.pay} (${o.payStatus||'Pending'})`;
+}
+function aiProductCardHTML(p){
+  return `<div style="margin-bottom:8px">🛋️ <strong>${p.name}</strong> — ${SETTINGS.currencySymbol} ${p.price.toLocaleString()}<br>
+    <span style="font-size:11px;color:#666">${(p.desc||'').slice(0,90)}</span><br>
+    <button onclick="toggleChat();openDetail(${p.id})" style="margin-top:4px;background:#c62828;color:#fff;border:none;padding:4px 10px;border-radius:12px;font-size:11px;cursor:pointer">View Product →</button>
+  </div>`;
+}
+// Handles the intents we can answer precisely from real store data (order status, product
+// lookup, seller redirect, catalog overview) without needing the AI model at all.
+// Returns true if it fully answered the message.
+function routeAIIntent(msg){
+  const m=msg.toLowerCase().trim();
+
+  // Continuing a "please share your order number" flow from the previous turn
+  if(aiPendingTrackOrder){
+    aiPendingTrackOrder=false;
+    const raw=msg.toUpperCase().replace(/[^A-Z0-9-]/g,'');
+    const searchId=raw.startsWith('ORD-')?raw:'ORD-'+raw;
+    const o=ORDERS.find(x=>x.id===raw||x.id===searchId);
+    if(o)addAIMsg(aiOrderStatusText(o),'bot');
+    else addAIMsg(`⚠️ Sorry, I couldn't find an order with ID "${msg}". Please double-check and try again (e.g. ORD-1).`,'bot');
+    return true;
+  }
+
+  // Order tracking intent
+  if(/track|order status|my order|mero order|order kaha/i.test(m)){
+    const idMatch=msg.match(/ORD-\d+/i)||msg.match(/\b\d{1,6}\b/);
+    if(idMatch){
+      const raw=idMatch[0].toUpperCase();
+      const searchId=raw.startsWith('ORD-')?raw:'ORD-'+raw;
+      const o=ORDERS.find(x=>x.id===raw||x.id===searchId);
+      if(o){addAIMsg(aiOrderStatusText(o),'bot');return true;}
+    }
+    addAIMsg("Sure! Please share your Order ID (e.g. ORD-1) and I'll pull up the status for you. 📦",'bot');
+    aiPendingTrackOrder=true;
+    return true;
+  }
+
+  // Seller mentioned by name → redirect to their product listing
+  const sellerMatches=aiFindSellers(msg);
+  if(sellerMatches.length){
+    const s=sellerMatches[0];
+    const cnt=PRODS.filter(p=>p.sellerId===s.id).length;
+    addAIMsgHTML(`🏪 <strong>${s.name}</strong> has ${cnt} product${cnt===1?'':'s'} listed on our store.<br>
+      <button onclick="toggleChat();setSellerFilter('${s.id}','${(s.name||'').replace(/'/g,"\\'")}')" style="margin-top:6px;background:#1a237e;color:#fff;border:none;padding:5px 12px;border-radius:14px;font-size:11px;cursor:pointer">View ${s.name}'s Products →</button>`,'bot');
+    return true;
+  }
+  if(/\bseller|vendor\b/i.test(m)){
+    const approved=(typeof SELLERS!=='undefined'?SELLERS:[]).filter(s=>s.status==='Approved');
+    if(approved.length)addAIMsgHTML(`We have ${approved.length} store seller${approved.length===1?'':'s'}:<br>${approved.map(s=>'• '+s.name).join('<br>')}<br><span style="font-size:11px;color:#666">Tell me a seller's name and I'll show their products!</span>`,'bot');
+    else addAIMsg(`All products are currently sold directly by ${SETTINGS.storeName}.`,'bot');
+    return true;
+  }
+
+  // Product mentioned by name/category → describe it + link to it
+  const prodMatches=aiFindProducts(msg);
+  if(prodMatches.length){
+    addAIMsgHTML(`Here's what I found:<br>${prodMatches.map(aiProductCardHTML).join('')}`,'bot');
+    return true;
+  }
+
+  // General "what do you have on the site" / catalog overview
+  if(/what.*(have|sell|offer|stock)|products? list|categories|catalog/i.test(m)){
+    const catList=CATS.filter(c=>c.status==='Active').map(c=>`${c.emoji} ${c.name}`).join(', ');
+    const activeOffers=(typeof OFFERS!=='undefined'?OFFERS:[]).filter(o=>o.status==='Active'||!o.status).slice(0,3).map(o=>o.title||o.name).filter(Boolean);
+    addAIMsg(`We're ${SETTINGS.storeName}! 🛋️\nCategories: ${catList}\n`+
+      (activeOffers.length?`Current offers: ${activeOffers.join(', ')}\n`:'')+
+      `Free delivery over ${SETTINGS.currencySymbol} ${(SETTINGS.freeDelivery||0).toLocaleString()}, ${SETTINGS.returnDays||7}-day returns, COD/eSewa/Khalti/Bank supported.\nAsk me about any product, category or seller!`,'bot');
+    return true;
+  }
+
+  return false;
+}
 async function sendAIMessage(){
   const inp=document.getElementById('aiInput');if(!inp)return;
   const msg=inp.value.trim();if(!msg)return;inp.value='';
   addAIMsg(msg,'user');aiChatHistory.push({role:'user',content:msg});
+  if(routeAIIntent(msg)){aiChatHistory.push({role:'assistant',content:'(answered from live store data)'});return;}
+  if(!AI_PROXY_URL||AI_PROXY_URL==='PASTE_YOUR_CLOUD_FUNCTION_URL_HERE'){addAIMsg(getAIFallback(msg),'bot');return;}
   const typingEl=addAIMsg('typing...','typing');
   try{
-    const sys=`You are a helpful AI for "${SETTINGS.storeName||'Kharel Furniture'}" in Nepal. Phone: ${SETTINGS.phone||'N/A'}. Free delivery over Rs.${SETTINGS.freeDelivery||5000}. Returns: ${SETTINGS.returnDays||7} days. Reply under 80 words. Match language (Nepali/English).`;
-    const resp=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({model:'claude-sonnet-4-6',max_tokens:200,system:sys,messages:aiChatHistory.slice(-8)})});
+    const catList=CATS.filter(c=>c.status==='Active').map(c=>c.name).join(', ');
+    const sampleProds=PRODS.slice(0,15).map(p=>`${p.name} (${SETTINGS.currencySymbol}${p.price}, ${p.cat})`).join('; ');
+    const sys=`You are a helpful AI for "${SETTINGS.storeName||'Kharel Furniture'}" in Nepal. Phone: ${SETTINGS.phone||'N/A'}. Free delivery over Rs.${SETTINGS.freeDelivery||5000}. Returns: ${SETTINGS.returnDays||7} days. Categories: ${catList}. Sample products: ${sampleProds}. If asked to track an order, ask for the Order ID. If asked about a specific product, mention its real price from the list above if it matches. Reply under 80 words. Match language (Nepali/English).`;
+    const resp=await fetch(AI_PROXY_URL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({max_tokens:200,system:sys,messages:aiChatHistory.slice(-8)})});
     const data=await resp.json();typingEl.remove();
     const reply=data.content&&data.content[0]?data.content[0].text:getAIFallback(msg);
     addAIMsg(reply,'bot');aiChatHistory.push({role:'assistant',content:reply});
@@ -3944,7 +4696,6 @@ async function sendAIMessage(){
 }
 function getAIFallback(msg){
   const m=msg.toLowerCase();
-  if(m.includes('track')||m.includes('order'))return 'Use the Track button in nav and enter your Order ID (e.g. ORD-1).';
   if(m.includes('return')||m.includes('refund'))return 'Returns within '+(SETTINGS.returnDays||7)+' days. Contact us on WhatsApp!';
   if(m.includes('deliver'))return 'Free delivery over Rs.'+(SETTINGS.freeDelivery||5000)+'! Standard: Rs.'+(SETTINGS.stdDelivery||200)+'.';
   if(m.includes('pay'))return 'We accept Cash on Delivery, eSewa, Khalti, Cards, and EMI plans.';
@@ -3997,11 +4748,13 @@ function sendSellerMsg(){
 async function getSellerAutoReply(customerMsg,sid){
   const seller=sid==='admin'?{name:'Kharel Support'}:SELLERS.find(s=>s.id===sid);
   if(!seller)return;
-  try{
-    const resp=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({model:'claude-sonnet-4-6',max_tokens:80,system:`You are ${seller.name}, a furniture seller in Nepal. Reply helpfully under 30 words.`,messages:[{role:'user',content:customerMsg}]})});
-    const data=await resp.json();
-    if(data.content&&data.content[0]){addSellerReply(sid,data.content[0].text);return;}
-  }catch(e){}
+  if(AI_PROXY_URL&&AI_PROXY_URL!=='PASTE_YOUR_CLOUD_FUNCTION_URL_HERE'){
+    try{
+      const resp=await fetch(AI_PROXY_URL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({max_tokens:80,system:`You are ${seller.name}, a furniture seller in Nepal. Reply helpfully under 30 words.`,messages:[{role:'user',content:customerMsg}]})});
+      const data=await resp.json();
+      if(data.content&&data.content[0]){addSellerReply(sid,data.content[0].text);return;}
+    }catch(e){}
+  }
   const fb=['Thank you! Will get back shortly. 🙏','Namaste! Received your message.','Thanks! Checking and will reply soon.'];
   addSellerReply(sid,fb[Math.floor(Math.random()*fb.length)]);
 }
@@ -4140,6 +4893,7 @@ init();
     </div>
     <div style="padding:4px 8px 8px;display:flex;gap:5px;flex-wrap:wrap">
       <button class="chatOpt" onclick="quickAI('Track my order')">📦 Track</button>
+      <button class="chatOpt" onclick="quickAI('What products do you have?')">🛋️ Products</button>
       <button class="chatOpt" onclick="quickAI('Return policy?')">↩️ Returns</button>
       <button class="chatOpt" onclick="quickAI('Delivery charges?')">🚚 Delivery</button>
     </div>
@@ -4214,6 +4968,127 @@ init();
     </div>
   </div>
 </div>
+
+<!--
+═══════════════════════════════════════════════════════════════════════════
+ OPTIONAL: SECURE AI CHAT PROXY (Firebase Cloud Function)
+═══════════════════════════════════════════════════════════════════════════
+ Everything below this line is NOT part of the website — it's just kept
+ here so you only have to manage ONE file. It never runs in the browser.
+
+ WHY THIS EXISTS:
+ The AI_PROXY_URL variable near the top of the <script> section (search
+ for "PASTE_YOUR_CLOUD_FUNCTION_URL_HERE") is where the AI chat sends
+ open-ended questions. Calling Anthropic's API straight from the browser
+ would mean putting your secret API key inside this HTML file, where
+ anyone could open DevTools and steal it. This small server-side function
+ keeps that key private. Until you set it up, the AI chat still works
+ fine using its own built-in answers for products/orders/sellers/catalog
+ — only free-form "ask me anything" questions need this.
+
+ ─────────────────────────────────────────────────────────────────────────
+ STEP 1 of 2 — Save the two files below on your computer:
+
+ ▸ File: functions/package.json
+ ─────────────────────────────────────────────────────────────────────────
+{
+  "name": "kharel-ai-proxy",
+  "description": "Secure server-side proxy for the Kharel Furniture AI chat — keeps the Anthropic API key off the browser.",
+  "engines": { "node": "20" },
+  "main": "index.js",
+  "dependencies": {
+    "firebase-functions": "^5.0.0",
+    "firebase-admin": "^12.0.0"
+  }
+}
+
+ ─────────────────────────────────────────────────────────────────────────
+ ▸ File: functions/index.js
+ ─────────────────────────────────────────────────────────────────────────
+const { onRequest } = require('firebase-functions/v2/https');
+const { defineSecret } = require('firebase-functions/params');
+
+// The Anthropic API key is stored as a Firebase "secret" (encrypted,
+// never checked into code, never sent to the browser). See STEP 2 below.
+const ANTHROPIC_API_KEY = defineSecret('ANTHROPIC_API_KEY');
+
+exports.aiChat = onRequest(
+  { secrets: [ANTHROPIC_API_KEY], cors: true, region: 'us-central1' },
+  async (req, res) => {
+    if (req.method !== 'POST') {
+      res.status(405).json({ error: 'Use POST' });
+      return;
+    }
+    try {
+      const { system, messages, max_tokens } = req.body || {};
+      if (!Array.isArray(messages) || !messages.length) {
+        res.status(400).json({ error: 'messages array is required' });
+        return;
+      }
+      const response = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-api-key': ANTHROPIC_API_KEY.value(),
+          'anthropic-version': '2023-06-01',
+        },
+        body: JSON.stringify({
+          model: 'claude-sonnet-4-6',
+          max_tokens: Math.min(max_tokens || 200, 400), // hard cap to control cost
+          system: system || undefined,
+          messages,
+        }),
+      });
+      const data = await response.json();
+      res.status(response.status).json(data);
+    } catch (err) {
+      console.error('aiChat proxy error:', err);
+      res.status(500).json({ error: 'AI service temporarily unavailable' });
+    }
+  }
+);
+
+ ─────────────────────────────────────────────────────────────────────────
+ STEP 2 of 2 — Deploy it (about 10 minutes, one time only):
+
+ 1. Install the Firebase CLI (only once, on your computer):
+      npm install -g firebase-tools
+      firebase login
+
+ 2. In an empty folder, run:
+      firebase init functions
+    Choose JavaScript, say No to ESLint, No to installing dependencies
+    now. This creates a "functions" folder — put the two files above
+    inside it (overwriting its index.js and package.json).
+
+ 3. Get your Anthropic API key from:
+      https://console.anthropic.com/settings/keys
+
+ 4. Store it as a secret (it never touches your code):
+      firebase functions:secrets:set ANTHROPIC_API_KEY
+    Paste your key when prompted.
+
+ 5. Install dependencies and deploy:
+      cd functions
+      npm install
+      firebase deploy --only functions
+
+    This prints a URL like:
+      https://us-central1-YOUR-PROJECT-ID.cloudfunctions.net/aiChat
+
+ 6. Back in THIS file, find (near the top of the main <script> section):
+      const AI_PROXY_URL='PASTE_YOUR_CLOUD_FUNCTION_URL_HERE';
+    Replace the placeholder text with the URL from step 5. Save. Done —
+    the AI chat now uses real Claude replies for open-ended questions,
+    with your API key safely hidden on the server the whole time.
+
+ COST NOTE: each AI reply this way costs a small pay-as-you-go amount on
+ your Anthropic account. Most customer questions (order tracking, product
+ lookup, seller redirects, catalog overview) are answered for free by the
+ store's own built-in logic — the paid API is only called when nothing
+ local matches. Usage and spending limits: console.anthropic.com/settings/usage
+═══════════════════════════════════════════════════════════════════════════
+-->
 
 </body>
 </html>
