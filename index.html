@@ -247,7 +247,7 @@ img{max-width:100%}
 
 <script>
 // ═══════════ CONSOLE PROTECTION ═══════════
-(function(){
+(function(){ return;
   let devtoolsOpen = false;
   let adminConsoleUnlocked = false;
   const threshold = 160;
@@ -324,7 +324,7 @@ img{max-width:100%}
 </head>
 <body>
 <div id="topBar">
-  <span>🇳🇵 Nepal &nbsp;|&nbsp; Free Delivery over Rs. 5,000 &nbsp;|&nbsp; Click &amp; Collect Available</span>
+  <span>📍 Delivery: Shuklagandaki Municipality, Tanahun &nbsp;|&nbsp; Free Delivery over Rs. 5,000 &nbsp;|&nbsp; Click &amp; Collect Available</span>
   <span style="display:flex;gap:8px">
     </span>
 </div>
@@ -732,7 +732,8 @@ img{max-width:100%}
       </div>
     </div>
 
-    <div class="mfield"><label>Delivery Address</label><textarea id="coAddr" placeholder="Street, Area, City"></textarea></div>
+    <div class="mfield"><label>Ward No. * (Shuklagandaki Municipality)</label><input id="coWard" type="number" min="1" placeholder="e.g. 5"></div>
+    <div class="mfield"><label>Tole / Landmark *</label><textarea id="coAddr" placeholder="Tole, nearest landmark"></textarea></div>
     <div id="coTotal" style="background:#f9f9f9;border-radius:6px;padding:10px;margin-bottom:12px;font-size:13px"></div>
     <div id="coErr" class="merr hidden"></div>
     <button class="mbtn red" onclick="placeOrder()" style="font-size:15px;padding:13px">✅ Place Order</button>
@@ -1033,7 +1034,8 @@ img{max-width:100%}
 <div id="toast"></div>
 <script>
 // ═══════════════════════════ DATA ═══════════════════════════
-const ADMIN={email:'admin@gmail.com',username:'admin',pass:'Admin@1234',name:'Admin User',role:'Administrator',
+const ADMIN_UID='PASTE_ADMIN_UID_HERE';
+const ADMIN={email:'admin@gmail.com',username:'admin',pass:'',name:'Admin User',role:'Administrator',
   phone:'',wa:'',img:'',joinDate:'2023-01-01',resignDate:'',
   shiftType:'daily',shiftStart:'09:00',shiftEnd:'18:00',shiftFrom:'',shiftTo:'',shiftDays:['Mon','Tue','Wed','Thu','Fri'],
   salBase:0,salFood:0,salTrans:0,salHouse:0,salTotal:0};
@@ -1159,9 +1161,18 @@ function updateOrderInFirestore(orderId,updates){
 }
 // Har device par live orders sunta hai — jab bhi Firestore me data badlega,
 // ORDERS array khud-ba-khud update ho jayega aur screen bina refresh ke badlegi
+function ordersQuery(){
+  const u=auth.currentUser;if(!u)return null;
+  if(isAdminUser())return db.collection('orders');
+  if(loggedSeller)return db.collection('orders').where('sellerIds','array-contains',u.uid);
+  return db.collection('orders').where('uid','==',u.uid);
+}
 function listenOrdersRealtime(){
   if(typeof db==='undefined')return;
-  db.collection('orders').onSnapshot(snapshot=>{
+  if(window._ordUnsub){window._ordUnsub();window._ordUnsub=null;}
+  ORDERS.length=0;
+  const q=ordersQuery();if(!q)return;
+  window._ordUnsub=q.onSnapshot(snapshot=>{
     snapshot.docChanges().forEach(change=>{
       const data=change.doc.data();
       const idx=ORDERS.findIndex(o=>o.id===change.doc.id);
@@ -1187,7 +1198,7 @@ function refreshOrdersView(){
 // page refresh ya doosre device par bhi naya password yaad rahe
 function saveAdminSettingsToFirestore(){
   if(typeof db==='undefined')return;
-  db.collection('settings').doc('admin').set({email:ADMIN.email,username:ADMIN.username,pass:ADMIN.pass},{merge:true})
+  db.collection('settings').doc('admin').set({email:ADMIN.email,username:ADMIN.username},{merge:true})
     .catch(err=>console.error('Firestore admin settings save error:',err));
 }
 // App load hote hi Firestore se latest admin credentials khींच leta hai
@@ -1198,7 +1209,6 @@ function listenAdminSettingsRealtime(){
       const d=doc.data();
       if(d.email)ADMIN.email=d.email;
       if(d.username)ADMIN.username=d.username;
-      if(d.pass)ADMIN.pass=d.pass;
     }
   },err=>console.error('Firestore admin settings listen error:',err));
 }
@@ -1355,7 +1365,9 @@ function saveCustToFirestore(c){
 }
 function listenCustsRealtime(){
   if(typeof db==='undefined')return;
-  db.collection('customers').onSnapshot(snapshot=>{
+  if(window._custUnsub){window._custUnsub();window._custUnsub=null;}
+  if(!isAdminUser())return;
+  window._custUnsub=db.collection('customers').onSnapshot(snapshot=>{
     snapshot.docChanges().forEach(change=>{
       const data=change.doc.data();
       const idx=CUSTS.findIndex(c=>c.id===change.doc.id);
@@ -1445,10 +1457,15 @@ function init(){
   }
 
   // Anonymous auth pehle karo — phir Firebase listeners shuru karo
+  window._startL=startListeners;
   if(typeof auth !== 'undefined'){
-    auth.signInAnonymously()
-      .then(()=>{ console.log('[Kharel] Anonymous auth OK'); startListeners(); })
-      .catch(err=>{ console.error('[Kharel] Auth failed, running offline',err); startListeners(); });
+    let started=false;
+    auth.onAuthStateChanged(u=>{
+      if(!u){auth.signInAnonymously().catch(err=>{console.error(err);if(!started){started=true;startListeners();}});return;}
+      if(!u.isAnonymous&&u.uid!==ADMIN_UID&&!loggedCust&&!loggedSeller){db.collection('customers').doc(u.uid).get().then(d=>{if(d.exists){loggedCust=d.data();CUSTS=[loggedCust];listenOrdersRealtime();}}).catch(()=>{});}
+      if(!started){started=true;startListeners();}
+      else{listenOrdersRealtime();listenCustsRealtime();listenSellersRealtime();}
+    });
   } else {
     startListeners();
   }
@@ -1837,12 +1854,6 @@ function selectPayMethod(method){
 function getQRSourceForMethod(subMethod){
   const ent=Object.entries(cart).filter(([,q])=>q>0);
   const sellerIds=[...new Set(ent.map(([pid])=>{const p=PRODS.find(x=>x.id==pid);return p?(p.sellerId||'admin'):'admin';}))];
-  if(sellerIds.length===1&&sellerIds[0]&&sellerIds[0]!=='admin'){
-    const seller=(typeof SELLERS!=='undefined'?SELLERS:[]).find(s=>s.id===sellerIds[0]);
-    if(seller&&seller.payQR&&seller.payQR[subMethod]){
-      return {src:seller.payQR[subMethod],owner:seller.name};
-    }
-  }
   if(SETTINGS.payQR&&SETTINGS.payQR[subMethod]) return {src:SETTINGS.payQR[subMethod],owner:SETTINGS.storeName||'Store'};
   return {src:'',owner:''};
 }
@@ -1877,7 +1888,8 @@ function formatExpiry(inp){
 }
 
 function placeOrder(){
-  const name=gv('coName'),email=gv('coEmail'),addr=gv('coAddr'),phoneNum=gv('coPhone'),cc=gv('coCC')||'+977';
+  if(!gv('coWard')){se('coErr','📍 Ward number zaruri hai (Shuklagandaki)');return;}
+  const name=gv('coName'),email=gv('coEmail'),addr='Shuklagandaki-'+gv('coWard')+', '+gv('coAddr'),phoneNum=gv('coPhone'),cc=gv('coCC')||'+977';
   const phone=phoneNum?`${cc} ${phoneNum}`.trim():'';
   const errEl=byId('coErr');
   errEl.classList.add('hidden');
@@ -1931,7 +1943,7 @@ function placeOrder(){
 
   ent.forEach(([pid,qty])=>{const p=PRODS.find(x=>x.id==pid);if(p)p.stock=Math.max(0,p.stock-qty);});
   const ship=sub>=SETTINGS.freeDelivery?0:SETTINGS.stdDelivery,vat=Math.round(sub*SETTINGS.vat/100);
-  const oid='ORD-'+nextOid++;
+  const oid='ORD-'+Array.from(crypto.getRandomValues(new Uint8Array(5))).map(b=>b.toString(36).padStart(2,'0')).join('').toUpperCase();
   const couponDisc=typeof getCouponDiscount==='function'?getCouponDiscount(sub):0;
   const finalTotal=Math.max(0,sub+ship+vat-couponDisc);
 
@@ -1959,7 +1971,7 @@ function placeOrder(){
     payStatus='Pay Later - Due';
   }
 
-  const newOrder={id:oid,customer:name,email,phone,
+  const newOrder={id:oid,uid:(auth.currentUser||{}).uid||'',sellerIds:[...new Set(ent.map(([pid])=>{const p=PRODS.find(x=>x.id==pid);return p&&p.sellerId}).filter(Boolean))],customer:name,email,phone,
     items:ent.map(([pid,qty])=>({pid:parseInt(pid),qty})),
     total:finalTotal,subAmt:sub,shipAmt:ship,vatAmt:vat,
     couponCode:appliedCoupon?appliedCoupon.code:'',couponDisc,
@@ -1969,9 +1981,7 @@ function placeOrder(){
     installments:null,instMonths:0};
   ORDERS.unshift(newOrder);
   saveOrderToFirestore(newOrder);
-  const ex=CUSTS.find(c=>c.email===email);
-  if(ex){ex.orders++;ex.spent+=sub+ship+vat;saveCustToFirestore(ex);}
-  else{const newCust={id:'C'+CUSTS.length+1,name,email,phone,orders:1,spent:sub+ship+vat,joined:'Aug 2026',address:addr,pass:''};CUSTS.push(newCust);saveCustToFirestore(newCust);}
+  if(loggedCust){loggedCust.orders=(loggedCust.orders||0)+1;loggedCust.spent=(loggedCust.spent||0)+sub+ship+vat;saveCustToFirestore(loggedCust);}
   if(appliedCoupon){
     const c=COUPONS.find(x=>x.code===appliedCoupon.code);
     const key=(email||'').trim().toLowerCase();
@@ -2037,6 +2047,7 @@ function renderAcct(){
             <div style="width:60px;height:60px;border-radius:50%;background:#c62828;color:#fff;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:700;margin:0 auto 8px" id="acAvatar"></div>
             <div style="font-weight:700;font-size:16px" id="acLogName"></div>
             <div style="font-size:12px;color:#666" id="acLogEmail"></div>
+            <button onclick="openAccountSettings('cust')" style="margin-top:8px;background:#1a237e;color:#fff;border:none;padding:6px 12px;border-radius:6px;cursor:pointer;font-size:12px">⚙️ Edit profile / change email &amp; password</button>
           </div>
           <button class="mbtn outline" onclick="custLogout()">Sign Out</button>
         </div>
@@ -2089,39 +2100,41 @@ function renderAcctEmp(){
 function showRegister(){byId('acctSignIn').classList.add('hidden');byId('acctRegister').classList.remove('hidden');}
 function showSignIn(){byId('acctRegister').classList.add('hidden');byId('acctSignIn').classList.remove('hidden');}
 function custLogin(){
-  const email=gv('acEmail'),pass=gv('acPass');
+  const email=gv('acEmail').toLowerCase(),pass=gv('acPass');
   byId('acErr').classList.add('hidden');
-  const c=CUSTS.find(x=>x.email===email&&x.pass===pass);
-  if(!c){se('acErr','Invalid email or password');return;}
-  loggedCust=c;toast('✅ Signed in as '+c.name);renderAcct();
+  auth.signInWithEmailAndPassword(email,pass).then(c=>db.collection('customers').doc(c.user.uid).get().then(d=>{
+    if(!d.exists){auth.signOut();se('acErr','Customer account not found');return;}
+    loggedCust=d.data();CUSTS=[loggedCust];toast('✅ Signed in as '+loggedCust.name);listenOrdersRealtime();renderAcct();
+  })).catch(()=>se('acErr','Invalid email or password'));
 }
 function custRegister(){
-  const name=gv('acName'),email=gv('acRegEmail'),pass=gv('acRegPass');
+  const name=gv('acName'),email=gv('acRegEmail').toLowerCase(),pass=gv('acRegPass');
   byId('acRegErr').classList.add('hidden');
   if(!name){se('acRegErr','Name required');return;}
   if(!email||!email.includes('@')){se('acRegErr','Valid email required');return;}
-  if(CUSTS.find(c=>c.email===email)){se('acRegErr','Email already registered');return;}
   if(!pass||pass.length<6){se('acRegErr','Password min 6 chars');return;}
-  const newC={id:'C'+CUSTS.length+1,name,email,phone:gv('acPhone'),orders:0,spent:0,joined:'Aug 2026',address:'',pass};
-  CUSTS.push(newC);saveCustToFirestore(newC);loggedCust=newC;toast('✅ Account created!');renderAcct();
+  const u=auth.currentUser;
+  const p=(u&&u.isAnonymous)?u.linkWithCredential(firebase.auth.EmailAuthProvider.credential(email,pass)):auth.createUserWithEmailAndPassword(email,pass);
+  p.then(r=>{
+    const uid=(r.user||u).uid;
+    const newC={id:uid,name,email,phone:gv('acPhone'),orders:0,spent:0,joined:new Date().toLocaleDateString(),address:''};
+    return db.collection('customers').doc(uid).set(newC).then(()=>{loggedCust=newC;CUSTS=[newC];toast('✅ Account created!');listenOrdersRealtime();renderAcct();});
+  }).catch(e=>se('acRegErr',e.code==='auth/email-already-in-use'?'Email already registered':'Could not register: '+e.message));
 }
-function custLogout(){loggedCust=null;renderAcct();}
+function custLogout(){loggedCust=null;CUSTS=[];ORDERS.length=0;auth.signOut();renderAcct();}
 
 // ═══════════ LOGIN ═══════════
 function doAdminLogin(){
   const em=gv('aEmail').toLowerCase(),pw=byId('aPass').value;
   byId('aErr').classList.add('hidden');
-  const match=(em===ADMIN.email.toLowerCase())||(ADMIN.username&&em===ADMIN.username.toLowerCase());
-  if(!em||!match||pw!==ADMIN.pass){se('aErr','❌ Invalid email/username or password');return;}
-  loggedAdmin=true;
-  // Firestore rules ke liye asli Firebase Auth session bhi bana lein
-  if(typeof auth!=='undefined'){
-    auth.signInWithEmailAndPassword(ADMIN.email,ADMIN.pass)
-      .catch(err=>console.error('Firebase Auth sign-in error:',err));
-  }
-  byId('adminWelcome').textContent='👤 '+ADMIN.name;
-  syncTopBar();
-  showPg('admin');aTab('Overview');
+  const email=(ADMIN.username&&em===ADMIN.username.toLowerCase())?ADMIN.email:em;
+  auth.signInWithEmailAndPassword(email,pw).then(c=>{
+    if(c.user.uid!==ADMIN_UID){auth.signOut();se('aErr','❌ Not an admin account');return;}
+    loggedAdmin=true;
+    byId('adminWelcome').textContent='👤 '+ADMIN.name;
+    syncTopBar();showPg('admin');aTab('Overview');
+    window._startL&&window._startL();
+  }).catch(()=>se('aErr','❌ Invalid email/username or password'));
 }
 function doEmpLogin(){
   const em=gv('eEmail').toLowerCase(),pw=byId('ePass').value;
@@ -2266,10 +2279,11 @@ function openPwGate(msg,cb){
 }
 function confirmPwGate(){
   const pw=byId('pwGateInput').value;
-  if(pw!==ADMIN.pass){se('pwGateErr','❌ Incorrect admin password');return;}
+  auth.signInWithEmailAndPassword(ADMIN.email,pw).then(()=>{
   const cb=pwGateCallback;pwGateCallback=null;
   cm('mPwGate');
   if(cb)cb();
+  }).catch(()=>se('pwGateErr','❌ Incorrect admin password'));
 }
 function cancelPwGate(){pwGateCallback=null;cm('mPwGate');}
 
@@ -3305,7 +3319,7 @@ function saveProd(){
   else{
     const sellerId=loggedSeller?loggedSeller.id:'admin';
   const sellerName=loggedSeller?loggedSeller.name:'Kharel Furniture';
-  const newProd={id:nextPid++,name,cat,emoji,img,price,old,stock,discount:disc,rating,reviews:0,desc,warranty,video,sellerId,sellerName};
+  const newProd={id:Date.now()*1000+Math.floor(Math.random()*1000),name,cat,emoji,img,price,old,stock,discount:disc,rating,reviews:0,desc,warranty,video,sellerId,sellerName};
     PRODS.push(newProd);saveProdToFirestore(newProd);toast('✅ Product added!');
   }
   cm('mProd');
@@ -3427,7 +3441,10 @@ function saveCat(){
   byId('mCatErr').classList.add('hidden');
   if(!name){se('mCatErr','Category name required');return;}if(!emoji){se('mCatErr','Emoji required');return;}
   if(editCatId){
-    const c=Object.assign(CATS.find(x=>x.id===editCatId),{name,emoji,desc,status,img});
+    const c0=CATS.find(x=>x.id===editCatId),oldName=c0.name;
+    if(oldName!==name&&CATS.find(x=>x.id!==editCatId&&x.name.toLowerCase()===name.toLowerCase())){se('mCatErr','Category already exists');return;}
+    const c=Object.assign(c0,{name,emoji,desc,status,img});
+    if(oldName!==name)PRODS.filter(p=>p.cat===oldName).forEach(p=>{p.cat=name;saveProdToFirestore(p);});
     saveCatToFirestore(c);toast('✅ Category updated!');
   }
   else{
@@ -3440,7 +3457,7 @@ function saveCat(){
 }
 function toggleCatStatus(cid){
   const c=CATS.find(x=>x.id===cid);if(!c)return;
-  c.status=c.status==='Active'?'Hidden':'Active';renderAdmin('Categories');buildCatNav();buildHomeCatGrid();toast(`Category ${c.status}`);
+  c.status=c.status==='Active'?'Hidden':'Active';saveCatToFirestore(c);renderAdmin('Categories');buildCatNav();buildHomeCatGrid();toast(`Category ${c.status}`);
 }
 function deleteCat(cid){
   const c=CATS.find(x=>x.id===cid);if(!c)return;
@@ -4034,9 +4051,16 @@ function prevImg(inp,prevId){
   const file=inp.files[0];if(!file)return;
   const reader=new FileReader();
   reader.onload=e=>{
-    const prev=byId(prevId);if(!prev)return;
-    prev.src=e.target.result;prev.classList.remove('hidden');
-    const hiddenId=prevId.replace('Prev','');const hidden=byId(hiddenId);if(hidden)hidden.value=e.target.result;
+    const im=new Image();
+    im.onload=()=>{
+      const k=Math.min(1,900/Math.max(im.width,im.height));
+      const c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);
+      c.getContext('2d').drawImage(im,0,0,c.width,c.height);
+      const url=c.toDataURL('image/jpeg',0.72);
+      const prev=byId(prevId);if(!prev)return;
+      prev.src=url;prev.classList.remove('hidden');
+      const hidden=byId(prevId.replace('Prev',''));if(hidden)hidden.value=url;
+    };im.src=e.target.result;
   };reader.readAsDataURL(file);
 }
 function toast(msg){
@@ -4115,10 +4139,6 @@ function sendPasswordReset(){
   // Check if email is registered in USERS (customers) or SELLERS
   const custMatch = CUSTS && CUSTS.find(c=>c.email && c.email.toLowerCase()===email);
   const sellerMatch = SELLERS && SELLERS.find(s=>s.email && s.email.toLowerCase()===email);
-  if(!custMatch && !sellerMatch){
-    msg.style.display='block'; msg.style.color='#c62828';
-    msg.textContent='❌ No account found with this email.'; return;
-  }
   // Send via Firebase Auth
   if(typeof auth !== 'undefined' && auth.sendPasswordResetEmail){
     auth.sendPasswordResetEmail(email)
@@ -4140,50 +4160,12 @@ function sendPasswordReset(){
 
 // Direct password reset (knows current password)
 function directPasswordReset(){
-  const oldPass = (document.getElementById('resetOldPass')||{}).value;
-  const newPass = (document.getElementById('resetNewPass')||{}).value;
-  const confPass = (document.getElementById('resetConfPass')||{}).value;
-  const msg = document.getElementById('resetMsg');
-  if(!oldPass||!newPass||!confPass){
-    msg.style.display='block';msg.style.color='#c62828';
-    msg.textContent='⚠️ Fill all password fields.';return;
-  }
-  if(newPass.length < 6){
-    msg.style.display='block';msg.style.color='#c62828';
-    msg.textContent='⚠️ New password must be at least 6 characters.';return;
-  }
-  if(newPass!==confPass){
-    msg.style.display='block';msg.style.color='#c62828';
-    msg.textContent='⚠️ Passwords do not match.';return;
-  }
-  // Find user by current password
-  let changed = false;
-  // Check customers
-  if(CUSTS){
-    const cust = loggedCust || CUSTS.find(c=>c.password===oldPass);
-    if(cust && cust.password===oldPass){
-      cust.password = newPass;
-      saveCustsToFirestore && saveCustsToFirestore();
-      changed = true;
-    }
-  }
-  // Check sellers
-  if(!changed && SELLERS){
-    const seller = loggedSeller || SELLERS.find(s=>s.password===oldPass);
-    if(seller && seller.password===oldPass){
-      seller.password = newPass;
-      saveSellers && saveSellers();
-      changed = true;
-    }
-  }
-  if(changed){
-    msg.style.display='block';msg.style.color='#2e7d32';
-    msg.textContent='✅ Password changed successfully!';
-    setTimeout(()=>{document.getElementById('mPasswordReset').style.display='none';},1500);
-  } else {
-    msg.style.display='block';msg.style.color='#c62828';
-    msg.textContent='❌ Current password is incorrect.';
-  }
+  const em=(byId('resetEmail').value||'').trim().toLowerCase(),o=byId('resetOldPass').value,np=byId('resetNewPass').value,cf=byId('resetConfPass').value;
+  const msg=byId('resetMsg');const say=(t,c)=>{msg.style.display='block';msg.style.color=c;msg.textContent=t;};
+  if(!em||!o||!np){say('Email, current aur new password dalo','#c62828');return;}
+  if(np.length<6){say('New password min 6 characters','#c62828');return;}
+  if(np!==cf){say('Passwords match nahi karte','#c62828');return;}
+  auth.signInWithEmailAndPassword(em,o).then(c=>c.user.updatePassword(np)).then(()=>{say('✅ Password changed. Naye password se login karo.','#2e7d32');auth.signOut();}).catch(()=>say('❌ Email ya current password galat hai','#c62828'));
 }
 
 // Admin password reset
@@ -4470,7 +4452,8 @@ function doTrackOrder(){
   if(!id){res.innerHTML='<div style="color:#c62828;padding:10px;background:#fdecea;border-radius:8px">Enter Order ID</div>';return;}
   const searchId=id.startsWith('ORD-')?id:'ORD-'+id;
   const o=ORDERS.find(x=>x.id===id||x.id===searchId);
-  if(!o){res.innerHTML='<div style="color:#c62828;padding:10px;background:#fdecea;border-radius:8px">Order not found. Try ORD-1</div>';return;}
+  if(!o){const NF='<div style="color:#c62828;padding:10px;background:#fdecea;border-radius:8px">Order not found. Check the Order ID.</div>';
+    db.collection('orders').doc(searchId).get().then(d=>{if(d.exists){ORDERS.push(d.data());doTrackOrder();}else res.innerHTML=NF;}).catch(()=>{res.innerHTML=NF;});return;}
   const steps=['Pending','Processing','Packed','Shipped','Out for Delivery','Delivered'];
   const icons=['🕐','⚙️','📦','🚚','🛵','✅'];
   const cur=steps.indexOf(o.status);
@@ -4551,17 +4534,154 @@ function markInstPaid(orderId,idx){
 }
 
 // ── SELLERS ──
-let SELLERS=JSON.parse(localStorage.getItem('kf_sellers')||'[]');
+let SELLERS=[];localStorage.removeItem('kf_sellers');
 let loggedSeller=null;
+function isAdminUser(){return !!(auth.currentUser&&auth.currentUser.uid===ADMIN_UID);}
 function saveSellers(){
-  localStorage.setItem('kf_sellers',JSON.stringify(SELLERS));
-  if(typeof db!=='undefined')db.collection('settings').doc('sellers').set({data:JSON.stringify(SELLERS)});
+  if(isAdminUser()){SELLERS.forEach(x=>db.collection('sellers').doc(x.id).set(x).catch(e=>console.error(e)));}
+  else if(loggedSeller){const x=SELLERS.find(y=>y.id===loggedSeller.id);if(x)db.collection('sellers').doc(x.id).set(x).catch(()=>toast('⚠️ Save failed'));}
 }
+let _selUnsub=null,PAYOUTS=[],_payUnsub=null;
 function listenSellersRealtime(){
-  if(typeof db==='undefined')return;
-  db.collection('settings').doc('sellers').onSnapshot(doc=>{
-    if(doc.exists&&doc.data()&&doc.data().data){try{SELLERS=JSON.parse(doc.data().data);localStorage.setItem('kf_sellers',JSON.stringify(SELLERS));}catch(e){}}
-  });
+  if(_selUnsub){_selUnsub();_selUnsub=null;}
+  if(_payUnsub){_payUnsub();_payUnsub=null;}
+  listenResetReq();
+  {const u=auth.currentUser;if(u){const q=isAdminUser()?db.collection('payouts'):(loggedSeller?db.collection('payouts').where('sellerId','==',u.uid):null);if(q)_payUnsub=q.onSnapshot(sn=>{PAYOUTS=sn.docs.map(d=>d.data());},e=>console.error(e));}}
+  if(isAdminUser())_selUnsub=db.collection('sellers').onSnapshot(sn=>{SELLERS=sn.docs.map(d=>d.data());},e=>console.error(e));
+  else if(loggedSeller)_selUnsub=db.collection('sellers').doc(loggedSeller.id).onSnapshot(d=>{if(d.exists)SELLERS=[d.data()];},e=>console.error(e));
+}
+
+// ── SELLER ORDERS + PAYOUTS ──
+function _mine(o,sid){return (o.items||[]).filter(i=>{const p=PRODS.find(x=>x.id==i.pid);return p&&p.sellerId===sid;});}
+function _amt(o,sid){return _mine(o,sid).reduce((a,i)=>{const p=PRODS.find(x=>x.id==i.pid);return a+(p?p.price*i.qty:0);},0);}
+function sellerFinance(s){
+  const earned=Math.round(ORDERS.filter(o=>o.status!=='Cancelled'&&_mine(o,s.id).length&&((o.sellerStatus||{})[s.id]==='Delivered')).reduce((a,o)=>a+_amt(o,s.id),0)*(1-(s.commission||10)/100));
+  const paid=PAYOUTS.filter(x=>x.sellerId===s.id).reduce((a,x)=>a+(+x.amount||0),0);
+  return {earned,paid,due:earned-paid};
+}
+function openAccountSettings(kind){
+  const u=auth.currentUser;if(!u||u.isAnonymous){toast('Please sign in first');return;}
+  const cur=kind==='seller'?(SELLERS.find(x=>x.id===(loggedSeller||{}).id)||loggedSeller):loggedCust;if(!cur)return;
+  const esc=v=>String(v||'').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
+  const st='width:100%;padding:8px;border:1px solid #ddd;border-radius:6px;margin:4px 0 10px;box-sizing:border-box';
+  const d=document.createElement('div');d.id='acctSetModal';
+  d.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:9999;display:flex;align-items:center;justify-content:center;padding:14px';
+  d.innerHTML=`<div style="background:#fff;border-radius:12px;padding:18px;width:100%;max-width:380px;max-height:90vh;overflow:auto;font-size:13px">
+  <div style="font-weight:700;font-size:15px;margin-bottom:10px">⚙️ Edit Profile / Login</div>
+  <label>${kind==='seller'?'Shop name':'Full name'}</label><input id="asName" style="${st}" value="${esc(cur.name)}">
+  <label>Login email</label><input id="asEmail" type="email" style="${st}" value="${esc(u.email)}">
+  <label>New password (khali = change nahi)</label><input id="asNew" type="password" style="${st}" placeholder="Min 6 characters">
+  <label>Current password *</label><input id="asCur" type="password" style="${st}">
+  <div id="asErr" style="color:#c62828;margin-bottom:8px"></div>
+  <button onclick="saveAccountSettings('${kind}')" style="background:#2e7d32;color:#fff;border:none;padding:8px 16px;border-radius:6px;cursor:pointer">Save</button>
+  <button onclick="byId('acctSetModal').remove()" style="background:#eee;border:none;padding:8px 16px;border-radius:6px;cursor:pointer;margin-left:6px">Cancel</button></div>`;
+  document.body.appendChild(d);
+}
+async function saveAccountSettings(kind){
+  const u=auth.currentUser,err=byId('asErr');
+  const name=byId('asName').value.trim(),email=byId('asEmail').value.trim().toLowerCase(),np=byId('asNew').value,cp=byId('asCur').value;
+  if(!name||!email){err.textContent='Name aur email zaruri hai';return;}
+  if(np&&np.length<6){err.textContent='New password min 6 characters';return;}
+  if(!cp){err.textContent='Current password dalo';return;}
+  let note='',emailDone=true;
+  try{
+    await u.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(u.email,cp));
+    if(np)await u.updatePassword(np);
+    if(email!==u.email){
+      try{await u.updateEmail(email);}
+      catch(e){
+        if(u.verifyBeforeUpdateEmail&&(e.code==='auth/operation-not-allowed'||e.code==='auth/requires-recent-login')){await u.verifyBeforeUpdateEmail(email);emailDone=false;note=' Naya email '+email+' ke inbox me link aayega, use click karne ke baad naye email se login hoga.';}
+        else throw e;
+      }
+    }
+    if(kind==='seller'){
+      const x=SELLERS.find(y=>y.id===(loggedSeller||{}).id);
+      if(x){x.name=name;if(emailDone)x.email=email;saveSellers();loggedSeller=x;PRODS.filter(p=>p.sellerId===x.id).forEach(p=>{p.sellerName=name;saveProdToFirestore(p);});}
+    }else if(loggedCust){loggedCust.name=name;if(emailDone)loggedCust.email=email;saveCustToFirestore(loggedCust);}
+    byId('acctSetModal').remove();toast('✅ Profile updated.'+note);
+    if(kind==='seller')renderSellerDashboard();else renderAcct();
+  }catch(e){
+    err.textContent=(e.code==='auth/wrong-password'||e.code==='auth/invalid-credential')?'Current password galat hai':e.code==='auth/email-already-in-use'?'Ye email pehle se use me hai':'Failed: '+(e.message||e.code);
+  }
+}
+function requestAdminReset(){
+  const em=(byId('resetEmail').value||'').trim().toLowerCase(),msg=byId('resetMsg');
+  const say=(t,c)=>{msg.style.display='block';msg.style.color=c;msg.textContent=t;};
+  if(!em||!em.includes('@')){say('Valid email dalo','#c62828');return;}
+  const id='R'+Date.now();
+  db.collection('resetRequests').doc(id).set({id,email:em,date:new Date().toLocaleString(),status:'Pending'})
+   .then(()=>say('✅ Request admin ko bhej di. Approve hote hi '+em+' pe reset link aayega.','#2e7d32')).catch(()=>say('⚠️ Request nahi gayi, dobara try karo','#c62828'));
+}
+let RESETREQ=[],_rrUnsub=null;
+function listenResetReq(){
+  if(_rrUnsub){_rrUnsub();_rrUnsub=null;}
+  RESETREQ=[];updateResetBell();
+  if(!isAdminUser())return;
+  let first=true;
+  _rrUnsub=db.collection('resetRequests').where('status','==','Pending').onSnapshot(sn=>{
+    const prev=RESETREQ.length;RESETREQ=sn.docs.map(d=>d.data());updateResetBell();
+    if(RESETREQ.length>prev||(first&&RESETREQ.length)||byId('resetPopup'))showResetPopup();
+    first=false;
+  },e=>console.error(e));
+}
+function updateResetBell(){
+  let b=byId('resetBell');
+  if(!RESETREQ.length){if(b)b.remove();const p=byId('resetPopup');if(p)p.remove();return;}
+  if(!b){b=document.createElement('button');b.id='resetBell';b.style.cssText='position:fixed;right:14px;bottom:80px;z-index:9998;background:#c62828;color:#fff;border:none;border-radius:24px;padding:10px 14px;font-weight:700;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.3)';b.onclick=showResetPopup;document.body.appendChild(b);}
+  b.textContent='🔔 Password requests ('+RESETREQ.length+')';
+}
+function showResetPopup(){
+  const old=byId('resetPopup');if(old)old.remove();
+  if(!RESETREQ.length)return;
+  const esc=v=>String(v||'').replace(/&/g,'&amp;').replace(/</g,'&lt;');
+  const d=document.createElement('div');d.id='resetPopup';
+  d.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:9999;display:flex;align-items:center;justify-content:center;padding:14px';
+  d.innerHTML='<div style="background:#fff;border-radius:12px;padding:16px;width:100%;max-width:420px;max-height:85vh;overflow:auto;font-size:13px"><div style="font-weight:700;font-size:15px;margin-bottom:10px">🔔 Password reset requests</div>'+
+   RESETREQ.map(r=>`<div style="border:1px solid #eee;border-radius:8px;padding:10px;margin-bottom:8px"><b>${esc(r.email)}</b><div style="color:#888;font-size:11px">${esc(r.date)}</div>
+   <button onclick="adminResetDecision('${r.id}',true)" style="background:#2e7d32;color:#fff;border:none;padding:5px 12px;border-radius:6px;cursor:pointer;margin-top:6px">✅ Approve &amp; send link</button>
+   <button onclick="adminResetDecision('${r.id}',false)" style="background:#c62828;color:#fff;border:none;padding:5px 12px;border-radius:6px;cursor:pointer;margin-top:6px">Reject</button></div>`).join('')+
+   '<button onclick="byId(\'resetPopup\').remove()" style="background:#eee;border:none;padding:6px 14px;border-radius:6px;cursor:pointer">Close</button></div>';
+  document.body.appendChild(d);
+}
+function adminResetDecision(id,ok){
+  const r=RESETREQ.find(x=>x.id===id);if(!r)return;
+  (ok?auth.sendPasswordResetEmail(r.email):Promise.resolve()).then(()=>db.collection('resetRequests').doc(id).update({status:ok?'Approved':'Rejected'}))
+   .then(()=>toast(ok?'✅ Reset link sent to '+r.email:'Request rejected')).catch(e=>toast('⚠️ '+e.message));
+}
+function adminSendReset(id){const x=SELLERS.find(y=>y.id===id);if(!x)return;auth.sendPasswordResetEmail(x.email).then(()=>toast('✅ Reset link sent to '+x.email)).catch(e=>toast('⚠️ '+e.message));}
+function sellerSavePayoutInfo(){const x=SELLERS.find(y=>y.id===(loggedSeller||{}).id);if(!x)return;x.payoutInfo=byId('sPayoutInfo').value.trim();saveSellers();toast('✅ Payout account saved');}
+function sellerSetStatus(oid,val){
+  const u=auth.currentUser;if(!u)return;
+  db.collection('orders').doc(oid).update({['sellerStatus.'+u.uid]:val}).then(()=>{const o=ORDERS.find(x=>x.id===oid);if(o){o.sellerStatus=o.sellerStatus||{};o.sellerStatus[u.uid]=val;}toast('✅ Status: '+val);renderSellerDashboard();}).catch(()=>toast('⚠️ Update failed'));
+}
+function sellerOrdersPanel(s){
+  const cs=SETTINGS.currencySymbol||'Rs.',f=sellerFinance(s);
+  const ords=ORDERS.filter(o=>_mine(o,s.id).length).sort((a,b)=>String(b.id).localeCompare(String(a.id)));
+  return `<div style="margin-bottom:12px"><button onclick="openAccountSettings('seller')" style="background:#1a237e;color:#fff;border:none;padding:8px 14px;border-radius:6px;cursor:pointer">⚙️ Edit shop name / email / password</button></div><div class="panel" style="margin-bottom:12px"><div style="font-size:14px;font-weight:700;margin-bottom:8px">💰 Earnings (after ${s.commission||10}% commission)</div>
+  <div style="font-size:13px">Delivered earnings: <b>${cs} ${f.earned.toLocaleString()}</b> · Paid to you: <b>${cs} ${f.paid.toLocaleString()}</b> · Balance due: <b style="color:#2e7d32">${cs} ${f.due.toLocaleString()}</b></div></div>
+  <div class="panel" style="margin-bottom:12px"><div style="font-size:14px;font-weight:700;margin-bottom:8px">📦 My Orders (${ords.length})</div>
+  ${ords.length?ords.map(o=>{const st=(o.sellerStatus||{})[s.id]||'Pending';return `<div style="border:1px solid #eee;border-radius:8px;padding:10px;margin-bottom:8px;font-size:12px">
+    <div style="display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap"><b>${o.id}</b><span>${o.date||''}</span></div>
+    <div>${_mine(o,s.id).map(i=>{const p=PRODS.find(x=>x.id==i.pid);return (p?p.name:i.name||'Item')+' ×'+i.qty;}).join(', ')}</div>
+    <div>👤 ${o.customer||''} · 📞 ${o.phone||''}<br>📍 ${o.address||o.addr||''}</div>
+    <div>${o.pay||''} (${o.payStatus||''}) · My amount: <b>${cs} ${_amt(o,s.id).toLocaleString()}</b>${o.status==='Cancelled'?' · <span style="color:#c62828">Cancelled</span>':''}</div>
+    <select onchange="sellerSetStatus('${o.id}',this.value)" style="margin-top:6px;padding:4px">${['Pending','Confirmed','Packed','Delivered'].map(x=>`<option${x===st?' selected':''}>${x}</option>`).join('')}</select></div>`;}).join(''):'<div style="color:#999;font-size:13px">No orders yet.</div>'}</div>`;
+}
+function renderSellerDashboard(){
+  _rsd0();
+  const s=loggedSeller&&SELLERS.find(x=>x.id===loggedSeller.id)||loggedSeller;
+  const c=byId('acctContent');if(c&&c.firstElementChild&&s)c.firstElementChild.insertAdjacentHTML('afterend',sellerOrdersPanel(s));
+}
+function adminPayoutHTML(s){
+  const cs=SETTINGS.currencySymbol||'Rs.',f=sellerFinance(s);
+  return `<div style="font-size:12px;color:#2e7d32">${s.payoutInfo?'<div style="color:#555">🏦 '+String(s.payoutInfo).replace(/</g,'&lt;')+'</div>':'<div style="color:#c62828">No payout account yet</div>'}Due ${cs} ${f.due.toLocaleString()} <span style="color:#888">(earned ${f.earned.toLocaleString()}, paid ${f.paid.toLocaleString()})</span> <button onclick="adminSendReset('${s.id}')" style="background:#555;color:#fff;border:none;padding:3px 8px;border-radius:4px;cursor:pointer;font-size:11px">🔑 Reset link</button> <button onclick="adminMarkPaid('${s.id}')" style="background:#2e7d32;color:#fff;border:none;padding:3px 8px;border-radius:4px;cursor:pointer;font-size:11px">Mark paid</button></div>`;
+}
+function adminMarkPaid(id){
+  const sl=SELLERS.find(x=>x.id===id);if(!sl)return;
+  const a=parseFloat(prompt('Payout amount for '+sl.name+':',sellerFinance(sl).due));if(!(a>0))return;
+  const note=prompt('Note (eSewa/bank ref):','')||'';
+  const pid='P'+Date.now();
+  db.collection('payouts').doc(pid).set({id:pid,sellerId:id,amount:a,note,date:new Date().toLocaleDateString()}).then(()=>{toast('✅ Payout recorded');renderAdmin('Sellers');}).catch(()=>toast('⚠️ Failed'));
 }
 
 // ── COUPONS ──
@@ -4604,11 +4724,14 @@ function doSellerLogin(){
   const email=(document.getElementById('slEmail')||{}).value?.trim().toLowerCase();
   const pass=(document.getElementById('slPass')||{}).value;
   const err=document.getElementById('slErr');
-  const s=SELLERS.find(x=>x.email===email&&x.password===pass);
-  if(!s){err.style.display='block';err.textContent='Invalid email or password.';return;}
-  if(s.status!=='Approved'){err.style.display='block';err.textContent='Account pending approval.';return;}
-  loggedSeller=s;document.getElementById('mSellerLogin').style.display='none';
-  renderSellerDashboard();
+  const bad=m=>{err.style.display='block';err.textContent=m;};
+  auth.signInWithEmailAndPassword(email,pass).then(c=>db.collection('sellers').doc(c.user.uid).get().then(d=>{
+    if(!d.exists){auth.signOut();return bad('Seller account not found.');}
+    const x=d.data();
+    if(x.status!=='Approved'){auth.signOut();return bad('Account pending approval.');}
+    loggedSeller=x;SELLERS=[x];document.getElementById('mSellerLogin').style.display='none';
+    listenSellersRealtime();window._startL&&window._startL();renderSellerDashboard();
+  })).catch(()=>bad('Invalid email or password.'));
 }
 function doSellerRegister(){
   const name=(document.getElementById('srName')||{}).value?.trim();
@@ -4616,13 +4739,14 @@ function doSellerRegister(){
   const phone=(document.getElementById('srPhone')||{}).value?.trim();
   const pass=(document.getElementById('srPass')||{}).value;
   const err=document.getElementById('srErr');
-  if(!name||!email||!pass){err.style.display='block';err.textContent='All fields required!';return;}
-  if(SELLERS.find(x=>x.email===email)){err.style.display='block';err.textContent='Email already registered!';return;}
-  SELLERS.push({id:'SEL-'+Date.now(),name,email,phone,password:pass,status:'Pending',commission:10,joinDate:new Date().toLocaleDateString(),payQR:{eSewa:'',Khalti:'',NepalPay:'',BankQR:''},panNumber:''});
-  saveSellers();document.getElementById('mSellerLogin').style.display='none';
-  toast('Application submitted! Admin will review.');
+  const bad=m=>{err.style.display='block';err.textContent=m;};
+  if(!name||!email||!pass){return bad('All fields required!');}
+  if(pass.length<6){return bad('Password min 6 characters');}
+  auth.createUserWithEmailAndPassword(email,pass).then(c=>db.collection('sellers').doc(c.user.uid).set({id:c.user.uid,name,email,phone,status:'Pending',commission:10,joinDate:new Date().toLocaleDateString(),payQR:{eSewa:'',Khalti:'',NepalPay:'',BankQR:''},panNumber:''}))
+  .then(()=>{auth.signOut();document.getElementById('mSellerLogin').style.display='none';toast('Application submitted! Admin will review.');})
+  .catch(e=>bad(e.code==='auth/email-already-in-use'?'Email already registered!':'Could not register: '+e.message));
 }
-function renderSellerDashboard(){
+function _rsd0(){
   const s=loggedSeller;if(!s)return;
   if(!s.payQR)s.payQR={eSewa:'',Khalti:'',NepalPay:'',BankQR:''};
   if(!s.logos)s.logos=[];
@@ -4636,7 +4760,7 @@ function renderSellerDashboard(){
     <div style="background:linear-gradient(135deg,#1a237e,#283593);color:#fff;border-radius:12px;padding:16px;margin-bottom:12px">
       <div style="display:flex;justify-content:space-between;align-items:center">
         <div><div style="font-size:16px;font-weight:800">🏪 ${s.name}</div><div style="font-size:11px;opacity:.8">Commission: ${s.commission}%</div></div>
-        <button onclick="loggedSeller=null;renderAcct();" style="background:rgba(255,255,255,.2);color:#fff;border:none;padding:6px 12px;border-radius:6px;cursor:pointer;font-size:12px">Logout</button>
+        <button onclick="loggedSeller=null;(typeof auth!=='undefined')&&auth.signOut();renderAcct();" style="background:rgba(255,255,255,.2);color:#fff;border:none;padding:6px 12px;border-radius:6px;cursor:pointer;font-size:12px">Logout</button>
       </div>
     </div>
     <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-bottom:12px">
@@ -4670,18 +4794,10 @@ function renderSellerDashboard(){
       </div>
     </div>
     <div class="panel" style="padding:16px;margin-top:16px;background:#fff;border-radius:10px;border:1px solid #eee">
-      <div style="font-weight:700;margin-bottom:12px;font-size:13px">💳 My Payment QR Codes</div>
-      <div style="font-size:11px;color:#888;margin-bottom:12px">Upload your own QR codes so buyers can pay you directly for your products. If left blank, the store's default QR is shown instead.</div>
-      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:14px">
-        ${['eSewa','Khalti','NepalPay','BankQR'].map(m=>`
-          <div style="text-align:center">
-            <div style="font-weight:700;margin-bottom:6px;font-size:12px">${m==='BankQR'?'Bank QR':m}</div>
-            <div class="qrBox">
-              ${s.payQR[m]?`<img src="${s.payQR[m]}">`:'<div style="height:70px;display:flex;align-items:center;justify-content:center;color:#ccc;font-size:11px">No QR set</div>'}
-            </div>
-            <input type="file" accept="image/*" style="margin-top:6px;font-size:10px;width:100%" onchange="uploadSellerQR(this,'${m}')">
-          </div>`).join('')}
-      </div>
+      <div style="font-weight:700;margin-bottom:8px;font-size:13px">🏦 My Payout Account</div>
+      <div style="font-size:11px;color:#888;margin-bottom:8px">Customers ka saara payment admin ke account me aata hai. Delivered orders ka paisa, ${s.commission||10}% commission kaatkar, admin yahan likhe account me transfer karega.</div>
+      <textarea id="sPayoutInfo" placeholder="eSewa/Khalti number ya Bank name + account no. + account holder" style="width:100%;min-height:60px;padding:8px;border:1px solid #ddd;border-radius:6px">${s.payoutInfo||''}</textarea>
+      <button onclick="sellerSavePayoutInfo()" style="margin-top:6px;background:#2e7d32;color:#fff;border:none;padding:6px 14px;border-radius:6px;cursor:pointer">Save</button>
     </div>
     <div class="panel" style="padding:16px;margin-top:16px;background:#fff;border-radius:10px;border:1px solid #eee">
       <div style="font-weight:700;margin-bottom:12px;font-size:13px">🖼️ My Store Logo</div>
@@ -4821,7 +4937,7 @@ function renderAdminSellers(el){
     <div class="panel"><div style="font-size:14px;font-weight:700;margin-bottom:10px">Active Sellers (${approved.length})</div>
       ${approved.length===0?'<div style="color:#999;font-size:13px">No sellers yet.</div>':
       approved.map(s=>`<div style="display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid #eee;flex-wrap:wrap;gap:8px">
-        <div><div style="font-weight:700">${s.name}</div><div style="font-size:12px;color:#666">${s.email} · ${PRODS.filter(p=>p.sellerId===s.id).length} products</div></div>
+        <div><div style="font-weight:700">${s.name}</div><div style="font-size:12px;color:#666">${s.email} · ${PRODS.filter(p=>p.sellerId===s.id).length} products</div>${adminPayoutHTML(s)}</div>
         <div style="display:flex;align-items:center;gap:6px">
           <input type="number" value="${s.commission}" min="0" max="50" style="width:40px;text-align:center;border:1px solid #ddd;border-radius:4px;padding:2px" onchange="adminUpdateCommission('${s.id}',this.value)">%
           <button onclick="adminSuspendSeller('${s.id}')" style="background:#555;color:#fff;border:none;padding:4px 8px;border-radius:4px;cursor:pointer;font-size:11px">Suspend</button>
@@ -5214,6 +5330,7 @@ init();
       <label style="font-size:12px;font-weight:600;display:block;margin-bottom:5px">Email Address *</label>
       <input class="inpf" id="resetEmail" type="email" placeholder="your@email.com" style="margin-bottom:10px">
       <div id="resetMsg" style="font-size:12px;margin-bottom:10px;display:none"></div>
+      <button onclick="requestAdminReset()" class="btn" style="background:#6a1b9a;color:#fff;width:100%;margin-bottom:8px">📨 Admin se approval mangwao (link email pe aayega)</button>
       <div style="display:flex;gap:8px">
         <button onclick="sendPasswordReset()" class="btn red" style="flex:1">Send Reset Link</button>
         <button onclick="document.getElementById('mPasswordReset').style.display='none'" class="btn" style="background:#eee;color:#333;flex:1">Cancel</button>
