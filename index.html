@@ -2447,6 +2447,7 @@ function invoiceHTML(oid){
     <div><span>Delivery</span><span>${ship?SETTINGS.currencySymbol+' '+ship.toLocaleString():'Free'}</span></div>
     <div><span>VAT (${SETTINGS.vat}%)</span><span>${SETTINGS.currencySymbol} ${vat.toLocaleString()}</span></div>
     ${o.advAmt?`<div><span>Advance Paid</span><span>-${SETTINGS.currencySymbol} ${o.advAmt.toLocaleString()}</span></div>`:''}
+    ${o.amtEdited&&(o.total-(sub+vat+ship))?`<div><span>Adjustment</span><span>${o.total-(sub+vat+ship)<0?'-':'+'}${SETTINGS.currencySymbol} ${Math.abs(o.total-(sub+vat+ship)).toLocaleString()}</span></div>`:''}
     <div class="grand"><span>Grand Total</span><span>${SETTINGS.currencySymbol} ${o.total.toLocaleString()}</span></div>
   </div>
   <div class="foot">
@@ -2804,6 +2805,8 @@ function ordRows(ords){
       <button class="btn sm" style="margin-top:4px;display:block;background:#ff6f00;color:#fff" onclick="shareInvoiceLink('${o.id}')">🔗 Link</button>
       <button class="btn sm" style="margin-top:4px;display:block;background:#6a1b9a;color:#fff" onclick="openEditCustomer('${o.id}')">✏️ Edit Info</button>
       <button class="btn sm" style="margin-top:4px;display:block;background:#b71c1c;color:#fff" onclick="adminDeleteOrder('${o.id}')">🗑️ Delete</button>
+      <button class="btn sm" style="margin-top:4px;display:block;background:#00695c;color:#fff" onclick="editOrderAmount('${o.id}','admin')">💰 Edit Amount</button>
+      ${o.status!=='Cancelled'&&o.status!=='Delivered'?`<button class="btn sm" style="margin-top:4px;display:block;background:#e65100;color:#fff" onclick="staffCancelOrder('${o.id}','admin')">🚫 Cancel Order</button>`:''}
       ${o.cancelReq?`<br><button class="btn red sm" style="margin-top:4px" onclick="approveCancelAdmin('${o.id}')">Approve Cancel</button>`:''}
     </td></tr>`).join('');
 }
@@ -5796,7 +5799,19 @@ function sOrders(S){
    <div style="margin:6px 0">${_mine(o,S.id).map(i=>{const p=PRODS.find(x=>x.id==i.pid);return _esc((p?p.name:i.name||'Item'))+' ×'+i.qty;}).join(', ')}</div>
    <div>👤 ${_esc(o.customer)} · 📞 ${_esc(o.phone)}<br>📍 ${_esc(o.address||o.addr||'')}</div>
    <div style="margin-top:4px">${_esc(o.pay||'')} (${_esc(o.payStatus||'')}) · My amount: <b>${cs} ${_n(_amt(o,S.id))}</b>${o.status==='Cancelled'?' · <span style="color:#c62828;font-weight:700">Cancelled</span>':''}</div>
-   <select class="inpf" style="max-width:170px;margin-top:8px" onchange="sellerSetStatus('${o.id}',this.value)">${['Pending','Confirmed','Packed','Delivered'].map(x=>`<option${x===st?' selected':''}>${x}</option>`).join('')}</select></div>`;}).join('')||'<div class="panel" style="padding:24px;text-align:center;color:#999">No orders found.</div>'}`;
+   <select class="inpf" style="max-width:170px;margin-top:8px" onchange="sellerSetStatus('${o.id}',this.value)">${['Pending','Confirmed','Packed','Delivered'].map(x=>`<option${x===st?' selected':''}>${x}</option>`).join('')}</select>
+   <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
+    <button class="btn gray sm" onclick="openInvoice('${o.id}')">🖨️ Print Invoice</button>
+    <button class="btn blue sm" onclick="downloadInvoicePDF('${o.id}')">📥 PDF</button>
+    <button class="btn green sm" onclick="shareInvoiceWhatsApp('${o.id}')">📱 WhatsApp</button>
+    <button class="btn sm" style="background:#6a1b9a;color:#fff" onclick="sellerEditInfo('${o.id}')">✏️ Edit Customer Info</button>
+    <button class="btn sm" style="background:#00695c;color:#fff" onclick="editOrderAmount('${o.id}','seller')">💰 Edit Amount</button>
+    ${o.status!=='Cancelled'&&o.status!=='Delivered'?`<button class="btn sm" style="background:#e65100;color:#fff" onclick="staffCancelOrder('${o.id}','seller')">🚫 Cancel Order</button>`:''}
+   </div>
+   ${o.cancelReq?`<div style="margin-top:6px;font-size:12px;color:#c62828;font-weight:700">⚠️ Cancel request admin ke paas pending hai</div>`:''}
+   ${o.amtEdited?`<div style="margin-top:4px;font-size:11px;color:#00695c">💰 Amount edited: ${cs} ${_n(o.origTotal)} → ${cs} ${_n(o.total)} (by ${_esc(o.editedBy||'')})</div>`:''}
+   <div style="display:none">
+   </div></div>`;}).join('')||'<div class="panel" style="padding:24px;text-align:center;color:#999">No orders found.</div>'}`;
 }
 
 // ── Sales report ──
@@ -6687,6 +6702,67 @@ _trackHTML=function(o){
   if(f&&['Pending','Processing'].includes(f.status))h+='<div style="text-align:center;margin-top:12px"><button class="btn red sm" onclick="custCancelOrder(\''+f.id+'\')">🚫 Cancel Order</button></div>';
   return h;
 };
+</script>
+<script>
+// ═══════════ ADMIN + SELLER: edit amount / cancel order (added) ═══════════
+function _ordActor(oid,role){
+  const o=ORDERS.find(x=>x.id===oid);if(!o){toast('⚠️ Order not found');return null;}
+  if(role==='admin'){if(!isAdminUser()){toast('⚠️ Admin only');return null;}return{o,all:true,by:'admin'};}
+  const S=typeof curSeller==='function'?curSeller():null;if(!S){toast('⚠️ Seller login required');return null;}
+  const all=(o.items||[]).length&&o.items.every(i=>{const p=PRODS.find(x=>x.id==i.pid);return p&&p.sellerId===S.id;});
+  const mine=(typeof _mine==='function'?_mine(o,S.id):[]).length;
+  if(!mine){toast('⚠️ This order has none of your products');return null;}
+  return{o,all:!!all,by:'seller '+(S.name||S.id)};
+}
+function _ordRefresh(){
+  if(typeof loggedAdmin!=='undefined'&&loggedAdmin&&curATab==='Orders')renderAdmin('Orders');
+  const pg=byId('pg-seller');if(pg&&pg.classList.contains('on')&&typeof renderSellerTab==='function')renderSellerTab();
+}
+function editOrderAmount(oid,role){
+  const a=_ordActor(oid,role);if(!a)return;const o=a.o;
+  if(o.status==='Cancelled'){toast('⚠️ Cancelled order ka amount edit nahi ho sakta');return;}
+  if(!a.all){toast('⚠️ Is order mein dusre sellers ke products bhi hain — amount sirf admin edit kar sakta hai');return;}
+  openTextInput('💰 Edit order amount','New grand total ('+SETTINGS.currencySymbol+') — current: '+o.total.toLocaleString(),String(o.total),v=>{
+    const n=Math.round(parseFloat(String(v).replace(/,/g,'')));
+    if(!isFinite(n)||n<0){toast('⚠️ Valid amount daalo');return;}
+    const upd={total:n,amtEdited:true,editedBy:a.by,origTotal:o.origTotal!=null?o.origTotal:o.total};
+    Object.assign(o,upd);updateOrderInFirestore(oid,upd);
+    toast('✅ Amount updated to '+SETTINGS.currencySymbol+' '+n.toLocaleString());_ordRefresh();
+  });
+}
+function staffCancelOrder(oid,role){
+  const a=_ordActor(oid,role);if(!a)return;const o=a.o;
+  if(o.status==='Cancelled'||o.status==='Delivered'){toast('⚠️ Ye order cancel nahi ho sakta ('+o.status+')');return;}
+  openTextInput('🚫 Cancel order '+oid,'Reason (e.g. customer ordered by mistake)','Customer ordered by mistake',reason=>{
+    if(!a.all){ // mixed-seller order: seller sends request to admin
+      o.cancelReq=a.by+': '+reason;updateOrderInFirestore(oid,{cancelReq:o.cancelReq});
+      toast('✅ Order mein dusre sellers ke items bhi hain — cancel request admin ko bhej di');_ordRefresh();return;
+    }
+    const paid=/Card|QR|Split/.test(o.pay||'');
+    o.status='Cancelled';o.payStatus=paid?'Refund Pending':'Cancelled';o.cancelReq=null;
+    (o.items||[]).forEach(it=>{const p=PRODS.find(x=>x.id==it.pid);if(p)p.stock+=it.qty;});
+    updateOrderInFirestore(oid,{status:'Cancelled',payStatus:o.payStatus,cancelReq:null,cancelledBy:a.by,cancelReason:reason});
+    db.collection('orderTrack').doc(oid).set({status:'Cancelled',payStatus:o.payStatus},{merge:true}).catch(()=>{});
+    toast('✅ Order '+oid+' cancelled');_ordRefresh();
+  });
+}
+
+// ── Seller: customer info edit (ownership check) + refresh fix ──
+function sellerEditInfo(oid){
+  const a=_ordActor(oid,'seller');if(!a)return;
+  if(a.o.status==='Cancelled'){toast('⚠️ Cancelled order edit nahi ho sakta');return;}
+  openEditCustomer(oid);
+}
+(function(){
+  const _old=saveEditCustomer;
+  saveEditCustomer=function(){
+    const oid=editCustOrderId;
+    const o=ORDERS.find(x=>x.id===oid);
+    _old();
+    if(o){db.collection('orderTrack').doc(oid).set({customer:o.customer},{merge:true}).catch(()=>{});}
+    _ordRefresh();
+  };
+})();
 </script>
 </body>
 </html>
