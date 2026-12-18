@@ -8,6 +8,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-functions-compat.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
 <script>
   // Step 1 se copy kiya hua Config code yahan rakhein
@@ -227,7 +228,7 @@ img{max-width:100%}
   .dashwrap{flex-direction:column}
   .sidebar{width:100%!important;display:flex;overflow-x:auto;-webkit-overflow-scrolling:touch;flex-wrap:nowrap}
   .sidebar>div{flex-shrink:0}
-  #adminSide,#empSide{display:flex;flex-direction:row;overflow-x:auto;-webkit-overflow-scrolling:touch}
+  #adminSide,#empSide,#sellerSide{display:flex;flex-direction:row;overflow-x:auto;-webkit-overflow-scrolling:touch}
   .smitem{white-space:nowrap;border-left:none;border-bottom:3px solid transparent;flex-shrink:0}
   .smitem.on{border-left-color:transparent;border-bottom-color:#ff6f00}
   .dcontent{max-height:none;padding:14px}
@@ -264,7 +265,7 @@ img{max-width:100%}
       logoClickCount = 0;
       const pwd = prompt('🔐 Admin Console Access\nPassword enter karo:');
       // Admin password check
-      if(typeof ADMIN !== 'undefined' && pwd === ADMIN.pass){
+      if(typeof ADMIN !== 'undefined' && pwd && pwd === ADMIN.pass){
         adminConsoleUnlocked = true;
         alert('✅ Console access unlocked!\nAb F12 se DevTools khol sakte ho.');
         // Re-enable F12 and right-click temporarily
@@ -509,6 +510,7 @@ img{max-width:100%}
       <span class="liveClockText" style="font-size:11px;opacity:.6;border-left:1px solid rgba(255,255,255,.3);padding-left:12px"></span>
     </div>
     <div style="display:flex;gap:10px;align-items:center">
+      <button onclick="aTab('Notifications')" class="btn gray" style="font-size:12px">🔔 <b id="bellCnt">0</b></button>
       <span style="font-size:12px;opacity:.6" id="adminWelcome"></span>
       <button onclick="showPg('home')" class="btn gray" style="font-size:11px">🏠 View Store</button>
       <button onclick="logoutAdmin()" class="btn gray" style="font-size:11px">Logout</button>
@@ -518,6 +520,7 @@ img{max-width:100%}
     <div class="sidebar" style="background:#16213e;color:#fff">
       <div id="adminSide">
         <div class="smitem on" onclick="aTab('Overview')">📊 Overview</div>
+        <div class="smitem" onclick="aTab('Notifications')">🔔 Notifications <span id="notifBadge" style="display:none;background:#ff6f00;color:#fff;border-radius:10px;padding:0 7px;font-size:11px;font-weight:700;margin-left:4px">0</span></div>
         <div class="smitem" onclick="aTab('Homepage')">🏠 Homepage</div>
         <div class="smitem" onclick="aTab('Products')">📦 Products</div>
         <div class="smitem" onclick="aTab('Orders')">📋 Orders</div>
@@ -535,6 +538,26 @@ img{max-width:100%}
       </div>
     </div>
     <div class="dcontent" id="adminDash"></div>
+  </div>
+</div>
+
+<!-- SELLER DASHBOARD -->
+<div id="pg-seller" class="pg">
+  <div style="background:#1a237e;color:#fff;padding:12px 20px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">
+    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+      <span id="sellerHdrName" style="background:#c62828;padding:4px 10px;border-radius:4px;font-weight:800;font-size:15px"></span>
+      <span style="font-size:13px;opacity:.7">Seller Dashboard</span>
+      <span id="sellerAdminTag" style="display:none;background:#ff6f00;font-size:11px;padding:2px 8px;border-radius:10px">👁️ Viewing as Admin</span>
+    </div>
+    <div style="display:flex;gap:10px;align-items:center">
+      <button id="sellerBackBtn" onclick="exitSellerPortal()" class="btn gray" style="font-size:11px;display:none">← Back to Admin</button>
+      <button onclick="goHome()" class="btn gray" style="font-size:11px">🏠 View Store</button>
+      <button id="sellerLogoutBtn" onclick="sellerLogout()" class="btn gray" style="font-size:11px">Logout</button>
+    </div>
+  </div>
+  <div class="dashwrap">
+    <div class="sidebar" style="background:#283593;color:#fff"><div id="sellerSide"></div></div>
+    <div class="dcontent" id="sellerDash"></div>
   </div>
 </div>
 
@@ -798,7 +821,7 @@ img{max-width:100%}
       <div><label>Username *</label><input id="em_username" type="text" placeholder="e.g. sara.ahmed" autocomplete="off"></div>
     </div>
     <div class="fg">
-      <div><label>Password *</label><input id="em_pass" type="password" placeholder="Min 6 characters"></div>
+      <div><label>Password *</label><input id="em_pass" type="password" placeholder="Min 6 chars (edit: leave blank to keep)"></div>
       <div><label>Phone</label><input id="em_phone" placeholder="+977 98xx-xxxxxx"></div>
     </div>
     <div class="fg">
@@ -1253,16 +1276,16 @@ let OFFERS=[
 ];
 
 let CUSTS=[
-  {id:'C001',name:'Anita Sharma',email:'anita@email.com',phone:'+977 984-1122001',orders:8,spent:435750,joined:'Jan 2024',address:'Thamel, Kathmandu',pass:'Anita@1234'},
-  {id:'C002',name:'Kiran Thapa',email:'kiran@email.com',phone:'+977 984-1122002',orders:3,spent:136150,joined:'Mar 2024',address:'New Baneshwor, Kathmandu',pass:'Kiran@1234'},
-  {id:'C003',name:'Sunita Gurung',email:'sunita@email.com',phone:'+977 984-1122003',orders:15,spent:1004500,joined:'Oct 2023',address:'Jawalakhel, Lalitpur',pass:'Sunita@1234'},
+  {id:'C001',name:'Anita Sharma',email:'anita@email.com',phone:'+977 984-1122001',orders:8,spent:435750,joined:'Jan 2024',address:'Thamel, Kathmandu'},
+  {id:'C002',name:'Kiran Thapa',email:'kiran@email.com',phone:'+977 984-1122002',orders:3,spent:136150,joined:'Mar 2024',address:'New Baneshwor, Kathmandu'},
+  {id:'C003',name:'Sunita Gurung',email:'sunita@email.com',phone:'+977 984-1122003',orders:15,spent:1004500,joined:'Oct 2023',address:'Jawalakhel, Lalitpur'},
 ];
 
 let EMPS=[
-  {id:'E001',name:'Sarita Adhikari',username:'sarita.adhikari',role:'Sales Associate',email:'sarita@kharelfurniture.com.np',pass:'Sarita@1234',phone:'+977 984-1123001',wa:'+977 984-1123001',img:'',joinDate:'2024-01-15',resignDate:'',status:'Active',sales:638400,orders:47,shiftType:'daily',shiftStart:'09:00',shiftEnd:'18:00',shiftFrom:'',shiftTo:'',shiftDays:['Mon','Tue','Wed','Thu','Fri'],salBase:20000,salFood:3000,salTrans:2000,salHouse:5000,salTotal:30000,schedule:[]},
-  {id:'E002',name:'Mohan Shrestha',username:'mohan.shrestha',role:'Store Manager',email:'mohan@kharelfurniture.com.np',pass:'Mohan@1234',phone:'+977 984-1123002',wa:'+977 984-1123002',img:'',joinDate:'2023-06-01',resignDate:'',status:'Active',sales:0,orders:0,shiftType:'daily',shiftStart:'09:00',shiftEnd:'18:00',shiftFrom:'',shiftTo:'',shiftDays:['Mon','Tue','Wed','Thu','Fri'],salBase:45000,salFood:5000,salTrans:4000,salHouse:10000,salTotal:64000,schedule:[]},
-  {id:'E003',name:'Laxmi Poudel',username:'laxmi.poudel',role:'Customer Service',email:'laxmi@kharelfurniture.com.np',pass:'Laxmi@1234',phone:'+977 984-1123003',wa:'+977 984-1123003',img:'',joinDate:'2024-03-10',resignDate:'',status:'Active',sales:0,orders:22,shiftType:'daily',shiftStart:'12:00',shiftEnd:'21:00',shiftFrom:'',shiftTo:'',shiftDays:['Mon','Tue','Wed','Thu','Fri'],salBase:18000,salFood:2500,salTrans:1500,salHouse:4000,salTotal:26000,schedule:[]},
-  {id:'E004',name:'Om Khadka',username:'om.khadka',role:'Warehouse',email:'om@kharelfurniture.com.np',pass:'Om@5678',phone:'+977 984-1123004',wa:'+977 984-1123004',img:'',joinDate:'2023-11-01',resignDate:'',status:'On Leave',sales:0,orders:0,shiftType:'daily',shiftStart:'09:00',shiftEnd:'18:00',shiftFrom:'',shiftTo:'',shiftDays:['Mon','Tue','Wed','Thu','Fri'],salBase:16000,salFood:2000,salTrans:1500,salHouse:3500,salTotal:23000,schedule:[]},
+  {id:'E001',name:'Sarita Adhikari',username:'sarita.adhikari',role:'Sales Associate',email:'sarita@kharelfurniture.com.np',phone:'+977 984-1123001',wa:'+977 984-1123001',img:'',joinDate:'2024-01-15',resignDate:'',status:'Active',sales:638400,orders:47,shiftType:'daily',shiftStart:'09:00',shiftEnd:'18:00',shiftFrom:'',shiftTo:'',shiftDays:['Mon','Tue','Wed','Thu','Fri'],salBase:20000,salFood:3000,salTrans:2000,salHouse:5000,salTotal:30000,schedule:[]},
+  {id:'E002',name:'Mohan Shrestha',username:'mohan.shrestha',role:'Store Manager',email:'mohan@kharelfurniture.com.np',phone:'+977 984-1123002',wa:'+977 984-1123002',img:'',joinDate:'2023-06-01',resignDate:'',status:'Active',sales:0,orders:0,shiftType:'daily',shiftStart:'09:00',shiftEnd:'18:00',shiftFrom:'',shiftTo:'',shiftDays:['Mon','Tue','Wed','Thu','Fri'],salBase:45000,salFood:5000,salTrans:4000,salHouse:10000,salTotal:64000,schedule:[]},
+  {id:'E003',name:'Laxmi Poudel',username:'laxmi.poudel',role:'Customer Service',email:'laxmi@kharelfurniture.com.np',phone:'+977 984-1123003',wa:'+977 984-1123003',img:'',joinDate:'2024-03-10',resignDate:'',status:'Active',sales:0,orders:22,shiftType:'daily',shiftStart:'12:00',shiftEnd:'21:00',shiftFrom:'',shiftTo:'',shiftDays:['Mon','Tue','Wed','Thu','Fri'],salBase:18000,salFood:2500,salTrans:1500,salHouse:4000,salTotal:26000,schedule:[]},
+  {id:'E004',name:'Om Khadka',username:'om.khadka',role:'Warehouse',email:'om@kharelfurniture.com.np',phone:'+977 984-1123004',wa:'+977 984-1123004',img:'',joinDate:'2023-11-01',resignDate:'',status:'On Leave',sales:0,orders:0,shiftType:'daily',shiftStart:'09:00',shiftEnd:'18:00',shiftFrom:'',shiftTo:'',shiftDays:['Mon','Tue','Wed','Thu','Fri'],salBase:16000,salFood:2000,salTrans:1500,salHouse:3500,salTotal:23000,schedule:[]},
 ];
 
 let TICKETS=[
@@ -1626,7 +1649,7 @@ function openDetail(pid){
       </div>
       ${p.video?`<div style="margin-top:14px"><strong style="font-size:13px">📹 Product Video</strong><div style="margin-top:8px">${videoEmbed(p.video)}</div></div>`:''}
     </div>`;
-  const rel=PRODS.filter(x=>x.cat===p.cat&&x.id!==p.id).slice(0,4);
+  const rel=PRODS.filter(x=>x.cat===p.cat&&x.id!==p.id&&(!x.approval||x.approval==='Approved')).slice(0,4);
   byId('relgrid').innerHTML=rel.map(r=>`<div class="pcard" onclick="openDetail(${r.id})" style="cursor:pointer">
     <div class="pimg" style="height:100px"><span class="dbadge">-${r.discount}%</span>${prodImgEl(r,100)}</div>
     <div class="pbody"><div class="pname">${r.name}</div><div class="pprice">${SETTINGS.currencySymbol} ${r.price.toLocaleString()}</div></div>
@@ -1938,7 +1961,7 @@ function placeOrder(){
     const key=(email||'').trim().toLowerCase();
     if(!c||c.active===false){se('coErr','⚠️ This coupon is no longer available.');errEl.classList.remove('hidden');appliedCoupon=null;return;}
     if(isCouponExpired(c)){se('coErr','⚠️ This coupon has expired.');errEl.classList.remove('hidden');appliedCoupon=null;return;}
-    if(key&&(c.usedBy||[]).includes(key)){se('coErr','❌ Coupon code already used. Try other code.');errEl.classList.remove('hidden');return;}
+    if(key&&couponUsedByMe(c,key)){se('coErr','❌ Coupon code already used. Try other code.');errEl.classList.remove('hidden');return;}
     if(c.minOrder&&sub<c.minOrder){se('coErr','⚠️ Minimum order of '+SETTINGS.currencySymbol+' '+c.minOrder.toLocaleString()+' required for this coupon.');errEl.classList.remove('hidden');return;}
   }
 
@@ -1987,10 +2010,8 @@ function placeOrder(){
     const c=COUPONS.find(x=>x.code===appliedCoupon.code);
     const key=(email||'').trim().toLowerCase();
     if(c){
-      if(!c.usedBy)c.usedBy=[];
-      if(key&&!c.usedBy.includes(key))c.usedBy.push(key);
       c.used=(c.used||0)+1;
-      saveCoupons();
+      redeemCouponRemote(c,key);
     }
     appliedCoupon=null;
   }
@@ -2958,7 +2979,7 @@ function couponRows(ctx){
       <td style="color:#666">${c.minOrder?SETTINGS.currencySymbol+' '+c.minOrder:'—'}</td>
       <td style="color:#666">${c.expiry||'—'}</td>
       <td style="font-size:11px;color:#666">${couponScopeLabel(c)}</td>
-      <td>${(c.usedBy||[]).length}</td>
+      <td>${c.used||0}</td>
       <td><span class="pill" style="background:${(cCol[st]||'#888')}22;color:${cCol[st]||'#888'}">${st}</span></td>
       <td style="white-space:nowrap">
         <button class="btn blue sm" onclick="${ctx==='seller'?`editSellerCoupon('${c.id}')`:`editCoupon('${c.id}','admin')`}" style="margin-right:4px">✏️</button>
@@ -3351,7 +3372,7 @@ function editEmp(eid){
   empModalReturnTab=isAdmin?'Settings':'Employees';
   const e=isAdmin?ADMIN:EMPS.find(x=>x.id===eid);if(!e)return;editEmpId=eid;
   byId('mEmpTitle').textContent=isAdmin?'⚙️ My Employment Details (Admin)':'✏️ Edit Employee';
-  sv({em_name:e.name,em_role:isAdmin?'Administrator':e.role,em_email:e.email,em_username:e.username||'',em_pass:isAdmin?'':e.pass,em_phone:e.phone||'',em_wa:e.wa||'',em_join:e.joinDate||'',em_resign:e.resignDate||'',em_salBase:e.salBase||0,em_salFood:e.salFood||0,em_salTrans:e.salTrans||0,em_salHouse:e.salHouse||0,em_salTotal:e.salTotal||0,em_shiftType:e.shiftType||'daily',em_shiftStart:e.shiftStart||'09:00',em_shiftEnd:e.shiftEnd||'18:00',em_shiftFrom:e.shiftFrom||'',em_shiftTo:e.shiftTo||''});
+  sv({em_name:e.name,em_role:isAdmin?'Administrator':e.role,em_email:e.email,em_username:e.username||'',em_pass:'',em_phone:e.phone||'',em_wa:e.wa||'',em_join:e.joinDate||'',em_resign:e.resignDate||'',em_salBase:e.salBase||0,em_salFood:e.salFood||0,em_salTrans:e.salTrans||0,em_salHouse:e.salHouse||0,em_salTotal:e.salTotal||0,em_shiftType:e.shiftType||'daily',em_shiftStart:e.shiftStart||'09:00',em_shiftEnd:e.shiftEnd||'18:00',em_shiftFrom:e.shiftFrom||'',em_shiftTo:e.shiftTo||''});
   byId('em_img').value=e.img||'';
   if(e.img){byId('em_imgPrev').src=e.img;byId('em_imgPrev').classList.remove('hidden');}else byId('em_imgPrev').classList.add('hidden');
   document.querySelectorAll('.shiftDay').forEach(cb=>cb.checked=(e.shiftDays||[]).includes(cb.value));
@@ -4844,7 +4865,7 @@ function sellerCouponRows(sellerId){
       <td style="color:#c62828;font-weight:700">${c.type==='flat'?(SETTINGS.currencySymbol+' '+c.value):c.value+'%'}</td>
       <td style="color:#666">${c.minOrder?SETTINGS.currencySymbol+' '+c.minOrder:'—'}</td>
       <td style="color:#666">${c.expiry||'—'}</td>
-      <td>${(c.usedBy||[]).length}</td>
+      <td>${c.used||0}</td>
       <td><span class="pill" style="background:${(cCol[st]||'#888')}22;color:${cCol[st]||'#888'}">${st}</span></td>
       <td style="white-space:nowrap">
         <button class="btn blue sm" onclick="editSellerCoupon('${c.id}')" style="margin-right:4px">✏️</button>
@@ -5069,7 +5090,7 @@ async function sendAIMessage(){
   const typingEl=addAIMsg('typing...','typing');
   try{
     const catList=CATS.filter(c=>c.status==='Active').map(c=>c.name).join(', ');
-    const sampleProds=PRODS.slice(0,15).map(p=>`${p.name} (${SETTINGS.currencySymbol}${p.price}, ${p.cat})`).join('; ');
+    const sampleProds=PRODS.filter(p=>!p.approval||p.approval==='Approved').slice(0,15).map(p=>`${p.name} (${SETTINGS.currencySymbol}${p.price}, ${p.cat})`).join('; ');
     const sys=`You are a helpful AI for "${SETTINGS.storeName||'Kharel Furniture'}" in Nepal. Phone: ${SETTINGS.phone||'N/A'}. Free delivery over Rs.${SETTINGS.freeDelivery||5000}. Returns: ${SETTINGS.returnDays||7} days. Categories: ${catList}. Sample products: ${sampleProds}. If asked to track an order, ask for the Order ID. If asked about a specific product, mention its real price from the list above if it matches. Reply under 80 words. Match language (Nepali/English).`;
     const resp=await fetch(AI_PROXY_URL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({max_tokens:200,system:sys,messages:aiChatHistory.slice(-8)})});
     const data=await resp.json();typingEl.remove();
@@ -5157,7 +5178,7 @@ function applyCoupon(){
   if(!c||c.active===false){if(msg)msg.innerHTML='<span style="color:#c62828">❌ Invalid coupon code.</span>';appliedCoupon=null;return;}
   if(isCouponExpired(c)){if(msg)msg.innerHTML='<span style="color:#c62828">❌ This coupon has expired.</span>';appliedCoupon=null;return;}
   const key=currentCustomerKey();
-  if(key&&(c.usedBy||[]).includes(key)){if(msg)msg.innerHTML='<span style="color:#c62828">❌ Coupon code already used. Try other code.</span>';appliedCoupon=null;return;}
+  if(key&&couponUsedByMe(c,key)){if(msg)msg.innerHTML='<span style="color:#c62828">❌ Coupon code already used. Try other code.</span>';appliedCoupon=null;return;}
   const sub=cartSubtotal();
   if(c.minOrder&&sub<c.minOrder){if(msg)msg.innerHTML='<span style="color:#c62828">❌ Minimum order of '+SETTINGS.currencySymbol+' '+c.minOrder.toLocaleString()+' required for this coupon.</span>';appliedCoupon=null;return;}
   appliedCoupon={...c};
@@ -5492,5 +5513,1043 @@ exports.aiChat = onRequest(
 ═══════════════════════════════════════════════════════════════════════════
 -->
 
+<script>
+// ═══════════════════════════════════════════════════════════════════
+//  MARKETPLACE UPGRADE
+//  - Product approval flow (seller -> admin)
+//  - Admin Notifications centre (sellers / products / employees / customers / passwords)
+//  - Admin seller search + full seller dashboard view
+//  - Full per-seller dashboard (own data only)
+//  - Seller-only flash sale, categories, employees
+//  - Working admin password reset
+// ═══════════════════════════════════════════════════════════════════
+const _esc=v=>String(v==null?'':v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+const _cur=()=>(typeof SETTINGS!=='undefined'&&SETTINGS.currencySymbol)||'Rs.';
+const _n=v=>Math.round(+v||0).toLocaleString();
+const _typing=()=>{const a=document.activeElement;return !!(a&&(a.tagName==='INPUT'||a.tagName==='TEXTAREA'||a.tagName==='SELECT'));};
+const _dtab=(i,l,c)=>`<div class="scard" style="border-left-color:${c}"><div class="slabel">${l}</div><div class="sval" style="color:${c};font-size:20px">${i}</div></div>`;
+
+// ───────────── PRODUCT VISIBILITY (approval) ─────────────
+function prodLive(p){return !p.approval||p.approval==='Approved';}
+function getProds(){
+  const q=byId('searchQ').value.toLowerCase().trim();
+  let p=PRODS.filter(x=>prodLive(x)&&(currCat==='all'||x.cat===currCat));
+  if(typeof activeSellerFilter!=='undefined'&&activeSellerFilter)p=p.filter(x=>x.sellerId===activeSellerFilter);
+  if(q)p=p.filter(x=>x.name.toLowerCase().includes(q)||x.cat.toLowerCase().includes(q)||(x.desc||'').toLowerCase().includes(q));
+  const s=byId('sortSel').value;
+  if(s==='low')p=[...p].sort((a,b)=>a.price-b.price);
+  if(s==='high')p=[...p].sort((a,b)=>b.price-a.price);
+  if(s==='disc')p=[...p].sort((a,b)=>b.discount-a.discount);
+  if(s==='rate')p=[...p].sort((a,b)=>b.rating-a.rating);
+  return p;
+}
+function aiFindProducts(msg){
+  const m=msg.toLowerCase(),L=PRODS.filter(prodLive);
+  let r=L.filter(p=>m.includes(p.name.toLowerCase()));
+  if(!r.length)r=L.filter(p=>p.name.toLowerCase().split(' ').some(w=>w.length>3&&m.includes(w)));
+  if(!r.length)r=L.filter(p=>m.includes(p.cat.toLowerCase()));
+  return r.slice(0,3);
+}
+
+// ───────────── FLASH SALE (per seller, price applied in memory) ─────────────
+function flashOn(p){return +p.flashEnd>Date.now()&&+p.flashPct>0;}
+function applyFlashPrices(){
+  let changed=false;
+  PRODS.forEach(p=>{
+    if(p._eff!==undefined&&p.price===p._eff){p.price=p._base;p.discount=p._bd;}
+    if(flashOn(p)){
+      p._base=p.price;p._bd=p.discount;
+      p._eff=Math.max(1,Math.round(p.price*(1-p.flashPct/100)));
+      p.price=p._eff;
+      if(p.old>p.price)p.discount=Math.round((1-p.price/p.old)*100);
+    }else{
+      if(p._eff!==undefined)changed=true;
+      p._eff=undefined;p._base=undefined;p._bd=undefined;
+    }
+  });
+  return changed;
+}
+// Firestore always stores the BASE price, never the temporary flash price
+function saveProdToFirestore(p){
+  if(typeof db==='undefined')return;
+  const q={...p};
+  if(q._eff!==undefined&&q.price===q._eff){q.price=q._base;q.discount=q._bd;}
+  ['_eff','_base','_bd'].forEach(k=>delete q[k]);
+  Object.keys(q).forEach(k=>{if(q[k]===undefined)delete q[k];});
+  db.collection('products').doc(String(q.id)).set(q).catch(e=>{console.error(e);toast('⚠️ Product save failed');});
+}
+const _renderProds0=renderProds;
+renderProds=function(){
+  applyFlashPrices();_renderProds0();
+  document.querySelectorAll('#pgrid .pcard .pimg').forEach(el=>{
+    const m=(el.getAttribute('onclick')||'').match(/openDetail\((\d+)\)/);if(!m)return;
+    const p=PRODS.find(x=>String(x.id)===m[1]);if(!p||!flashOn(p))return;
+    const left=Math.max(1,Math.round((p.flashEnd-Date.now())/60000));
+    el.insertAdjacentHTML('beforeend',`<span style="position:absolute;bottom:6px;left:6px;background:#ff6f00;color:#fff;font-size:10px;font-weight:700;padding:2px 7px;border-radius:9px;z-index:2">⚡ FLASH −${p.flashPct}% · ${left>=60?Math.floor(left/60)+'h '+(left%60)+'m':left+'m'} left</span>`);
+  });
+};
+setInterval(()=>{if(applyFlashPrices())renderProds();},20000);
+
+// ───────────── SELLER LISTENER (keeps loggedSeller in sync) ─────────────
+function listenSellersRealtime(){
+  if(_selUnsub){_selUnsub();_selUnsub=null;}
+  if(_payUnsub){_payUnsub();_payUnsub=null;}
+  listenResetReq();listenEmpsRealtime();
+  if(_spUnsub){_spUnsub();_spUnsub=null;}
+  if(isAdminUser()){_spUnsub=db.collection('sellerPrivate').onSnapshot(sn=>{sn.docs.forEach(d=>{SPRIV[d.id]=d.data();});},e=>console.error(e));migrateCoupons();}
+  const u=auth.currentUser;
+  if(u){
+    const q=isAdminUser()?db.collection('payouts'):(loggedSeller?db.collection('payouts').where('sellerId','==',u.uid):null);
+    if(q)_payUnsub=q.onSnapshot(sn=>{PAYOUTS=sn.docs.map(d=>d.data());},e=>console.error(e));
+  }
+  if(isAdminUser())_selUnsub=db.collection('sellers').onSnapshot(sn=>{
+    SELLERS=sn.docs.map(d=>d.data());
+    migrateSellerPrivate(SELLERS.filter(s=>s.payoutInfo));
+    if(SELLER_CTX&&SELLER_CTX.byAdmin){const f=SELLERS.find(x=>x.id===SELLER_CTX.id);if(f)loggedSeller=f;}
+  },e=>console.error(e));
+  else if(loggedSeller)_selUnsub=db.collection('sellers').doc(loggedSeller.id).onSnapshot(d=>{
+    if(d.exists){SELLERS=[d.data()];loggedSeller=SELLERS[0];if(loggedSeller.payoutInfo)migrateSellerPrivate([loggedSeller]);}
+  },e=>console.error(e));
+}
+function saveSeller(S){
+  if(!S)return;
+  const c=JSON.parse(JSON.stringify(S));
+  db.collection('sellers').doc(S.id).set(c).catch(()=>toast('⚠️ Save failed'));
+}
+
+// ═══════════════ SELLER PORTAL ═══════════════
+let SELLER_CTX=null,curSTab='Overview';
+const _SQ={orders:{q:'',st:'All'},cust:'',rep:{from:'',to:''}};
+function curSeller(){
+  if(!SELLER_CTX)return null;
+  return SELLERS.find(x=>x.id===SELLER_CTX.id)||(loggedSeller&&loggedSeller.id===SELLER_CTX.id?loggedSeller:null);
+}
+const _S_TABS=[['Overview','📊 Overview'],['Products','📦 Products'],['Orders','📋 Orders'],['SalesReport','📈 Sales Report'],['Messages','💬 Messages'],['Customers','👥 Customers'],['Employees','👷 Employees'],['FlashSale','⚡ Flash Sale'],['Coupons','🎟️ Coupons'],['Categories','📂 Categories'],['Settings','⚙️ Settings']];
+function renderSellerDashboard(){
+  if(!SELLER_CTX||!SELLER_CTX.byAdmin){
+    if(!loggedSeller)return;
+    SELLER_CTX={id:loggedSeller.id,byAdmin:false};
+  }
+  const pg=byId('pg-seller');
+  if(!pg.classList.contains('on')){showPg('seller');}
+  renderSellerTab();
+}
+function openSellerPortal(id){
+  if(!loggedAdmin&&!isAdminUser())return;
+  const s=SELLERS.find(x=>x.id===id);if(!s){toast('Seller not found');return;}
+  SELLER_CTX={id,byAdmin:true};loggedSeller=s;curSTab='Overview';
+  _SQ.orders={q:'',st:'All'};_SQ.cust='';
+  showPg('seller');renderSellerTab();
+}
+function exitSellerPortal(){
+  stopInbox();SELLER_CTX=null;loggedSeller=null;showPg('admin');aTab('Sellers');
+}
+function sellerLogout(){
+  stopInbox();SELLER_CTX=null;loggedSeller=null;
+  if(typeof auth!=='undefined')auth.signOut();
+  showPg('account');
+}
+function sTab(t){curSTab=t;renderSellerTab();window.scrollTo(0,0);}
+function renderSellerTab(){
+  const S=curSeller(),el=byId('sellerDash');if(!S||!el)return;
+  const byAdm=!!SELLER_CTX.byAdmin;
+  byId('sellerHdrName').textContent='🏪 '+S.name;
+  byId('sellerAdminTag').style.display=byAdm?'inline-block':'none';
+  byId('sellerBackBtn').style.display=byAdm?'inline-block':'none';
+  byId('sellerLogoutBtn').style.display=byAdm?'none':'inline-block';
+  if(_inboxFor!==S.id)startInbox();
+  const _un=_threads.filter(t=>t.unreadSeller).length;
+  byId('sellerSide').innerHTML=_S_TABS.map(([k,l])=>`<div class="smitem ${k===curSTab?'on':''}" onclick="sTab('${k}')">${l}${k==='Messages'&&_un?` <span style="background:#ff6f00;color:#fff;border-radius:10px;padding:0 7px;font-size:11px;font-weight:700">${_un}</span>`:''}</div>`).join('');
+  const R={Overview:sOverview,Products:sProducts,Orders:sOrders,SalesReport:sReport,Messages:sMessages,Customers:sCustomers,Employees:sEmployees,FlashSale:sFlash,Coupons:sCoupons,Categories:sCategories,Settings:sSettings}[curSTab]||sOverview;
+  el.innerHTML=(byAdm?`<div style="background:#fff3e0;border-left:4px solid #ff6f00;padding:10px 14px;border-radius:6px;margin-bottom:14px;font-size:13px">👁️ You are viewing <b>${_esc(S.name)}</b>'s complete dashboard as Admin. Everything shown here belongs to this seller only.</div>`:'')+R(S);
+}
+// helpers: seller scoped data
+function sOrdersOf(S){return ORDERS.filter(o=>_mine(o,S.id).length).sort((a,b)=>String(b.id).localeCompare(String(a.id),undefined,{numeric:true}));}
+function sStats(S){
+  const prods=PRODS.filter(p=>p.sellerId===S.id),ords=sOrdersOf(S),ok=ords.filter(o=>o.status!=='Cancelled');
+  const rev=ok.reduce((a,o)=>a+_amt(o,S.id),0);
+  return{prods,live:prods.filter(prodLive).length,pend:prods.filter(p=>p.approval==='Pending').length,ords,ok,rev,net:Math.round(rev*(1-(S.commission||10)/100)),fin:sellerFinance(S)};
+}
+const _apPill=p=>{const a=p.approval||'Approved';const c={Approved:['#e8f5e9','#2e7d32'],Pending:['#fff3e0','#e65100'],Rejected:['#ffebee','#c62828']}[a]||['#eee','#666'];return `<span class="pill" style="background:${c[0]};color:${c[1]}">${a==='Pending'?'⏳ Awaiting approval':a==='Rejected'?'❌ Rejected':'✅ Live'}</span>`;};
+
+function sOverview(S){
+  const st=sStats(S),cs=_cur();
+  const pendingOrd=st.ords.filter(o=>o.status!=='Cancelled'&&((o.sellerStatus||{})[S.id]||'Pending')==='Pending').length;
+  const low=st.prods.filter(p=>p.stock<6).length;
+  const days=[];for(let i=6;i>=0;i--){const d=new Date();d.setDate(d.getDate()-i);days.push(localDateStr(d));}
+  const per=days.map(d=>st.ok.filter(o=>o.date===d).reduce((a,o)=>a+_amt(o,S.id),0));const mx=Math.max(1,...per);
+  return `<div class="dtitle">📊 Overview</div>
+  ${st.pend?`<div style="background:#fff3e0;border-left:4px solid #ff6f00;padding:10px 14px;border-radius:6px;margin-bottom:12px;font-size:13px">⏳ ${st.pend} product(s) are waiting for admin approval.</div>`:''}
+  <div class="sgrid">
+   ${_dtab(st.prods.length,'Total Products','#c62828')}${_dtab(st.live,'Live on store','#2e7d32')}${_dtab(st.ords.length,'Orders','#ff6f00')}${_dtab(pendingOrd,'Orders to process','#e65100')}
+   ${_dtab(cs+' '+_n(st.rev),'Sales','#0d47a1')}${_dtab(cs+' '+_n(st.net),'Earnings (after '+(S.commission||10)+'% commission)','#2e7d32')}
+   ${_dtab(cs+' '+_n(st.fin.due),'Balance due to you','#6a1b9a')}${_dtab(low,'Low stock','#e65100')}
+  </div>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px">
+   <div class="panel"><div class="ptitle">Last 7 days sales</div><div style="padding:14px">
+    ${days.map((d,i)=>`<div style="margin-bottom:8px"><div style="display:flex;justify-content:space-between;font-size:12px"><span>${d.slice(5)}</span><b>${cs} ${_n(per[i])}</b></div><div class="bar"><div class="barfill" style="background:#1a237e;width:${per[i]/mx*100}%"></div></div></div>`).join('')}
+   </div></div>
+   <div class="panel"><div class="ptitle">Recent orders</div><div style="overflow-x:auto"><table><thead><tr><th>Order</th><th>Customer</th><th>My amount</th><th>Status</th></tr></thead><tbody>
+    ${st.ords.slice(0,6).map(o=>`<tr><td style="font-weight:700">${o.id}</td><td>${_esc(o.customer)}</td><td>${cs} ${_n(_amt(o,S.id))}</td><td>${(o.sellerStatus||{})[S.id]||'Pending'}</td></tr>`).join('')||'<tr><td colspan="4" style="text-align:center;color:#999;padding:16px">No orders yet</td></tr>'}
+   </tbody></table></div></div>
+  </div>`;
+}
+
+// ── Products ──
+function sProducts(S){
+  const list=PRODS.filter(p=>p.sellerId===S.id),cs=_cur();
+  return `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;flex-wrap:wrap;gap:8px"><div class="dtitle" style="margin:0">📦 My Products (${list.length})</div><button class="btn red" onclick="openAddSellerProd()">+ Add Product</button></div>
+  ${SELLER_CTX.byAdmin?'':'<div style="font-size:12px;color:#666;margin-bottom:10px">New products and changes to name/price/photo/category are reviewed by the admin before they appear on the store.</div>'}
+  <div class="panel"><div style="overflow-x:auto"><table><thead><tr><th>Product</th><th>Category</th><th>Price</th><th>Stock</th><th>Status</th><th>Action</th></tr></thead><tbody>
+  ${list.map(p=>`<tr><td style="font-weight:700">${p.emoji||''} ${_esc(p.name)}${flashOn(p)?` <span class="pill" style="background:#fff3e0;color:#e65100">⚡ -${p.flashPct}%</span>`:''}</td><td>${_esc(p.cat)}</td><td>${cs} ${_n(p.price)}</td><td style="color:${p.stock<6?'#c62828':'inherit'}">${p.stock}</td>
+   <td>${_apPill(p)}${p.approval==='Rejected'&&p.rejectNote?`<div style="font-size:11px;color:#c62828;margin-top:3px">Reason: ${_esc(p.rejectNote)}</div>`:''}</td>
+   <td style="white-space:nowrap"><button class="btn blue sm" onclick="editSellerProd(${p.id})">✏️</button> <button class="btn red sm" onclick="deleteSellerProd(${p.id})">🗑️</button></td></tr>`).join('')||'<tr><td colspan="6" style="text-align:center;color:#999;padding:20px">No products yet. Click "+ Add Product".</td></tr>'}
+  </tbody></table></div></div>`;
+}
+function populateCatSelect(selId){
+  const sel=byId(selId);if(!sel)return;const cur=sel.value;
+  let opts=CATS.map(c=>`<option value="${_esc(c.name)}">${c.emoji} ${_esc(c.name)}</option>`).join('');
+  if(selId==='mp_cat'&&loggedSeller){
+    const mine=(loggedSeller.cats||[]).filter(c=>c.status!=='Hidden');
+    if(mine.length)opts+='<optgroup label="My categories">'+mine.map(c=>`<option value="${_esc(c.name)}">${c.emoji||'📁'} ${_esc(c.name)}</option>`).join('')+'</optgroup>';
+  }
+  sel.innerHTML=(selId==='mp_cat'?'<option value="">Select</option>':'<option value="All">All Categories</option>')+opts;
+  if(cur)sel.value=cur;
+}
+function saveProd(){
+  const name=gv('mp_name'),cat=gv('mp_cat'),price=parseFloat(gv('mp_price')),old=parseFloat(gv('mp_old')),stock=parseInt(gv('mp_stock'));
+  byId('mProdErr').classList.add('hidden');
+  if(!name){se('mProdErr','Name required');return;}if(!cat){se('mProdErr','Category required');return;}
+  if(!price||price<=0){se('mProdErr','Valid sale price required');return;}
+  if(!old||old<=price){se('mProdErr','Original price must be higher than sale price');return;}
+  if(isNaN(stock)||stock<0){se('mProdErr','Valid stock required');return;}
+  const warrantyRaw=gv('mp_warranty');
+  if(warrantyRaw==='Custom...'){se('mProdErr','Please enter a custom warranty value');return;}
+  const disc=Math.round((1-price/old)*100),rating=parseFloat(gv('mp_rating'))||4.0,img=byId('mp_img').value,emoji=gv('mp_emoji')||'📦',desc=gv('mp_desc'),warranty=warrantyRaw||'1 Year',video=gv('mp_video');
+  const asSeller=!!loggedSeller&&!loggedAdmin;
+  if(editProdId){
+    const p=PRODS.find(x=>x.id===editProdId);if(!p)return;
+    const base=(p._eff!==undefined&&p.price===p._eff)?p._base:p.price;
+    const keyChanged=p.name!==name||p.cat!==cat||base!==price||p.old!==old||(p.img||'')!==img||(p.desc||'')!==desc;
+    Object.assign(p,{name,cat,emoji,img,price,old,stock,discount:disc,rating,desc,warranty,video});
+    if(asSeller&&p.sellerId===loggedSeller.id&&(keyChanged||p.approval==='Rejected')){p.approval='Pending';p.rejectNote='';}
+    saveProdToFirestore(p);
+    toast(asSeller&&p.approval==='Pending'?'✅ Saved — sent to admin for approval':'✅ Product updated!');
+  }else{
+    const sellerId=loggedSeller?loggedSeller.id:'admin',sellerName=loggedSeller?loggedSeller.name:'Kharel Furniture';
+    const np={id:Date.now()*1000+Math.floor(Math.random()*1000),name,cat,emoji,img,price,old,stock,discount:disc,rating,reviews:0,desc,warranty,video,sellerId,sellerName,approval:asSeller?'Pending':'Approved',createdAt:new Date().toISOString()};
+    PRODS.push(np);saveProdToFirestore(np);
+    toast(asSeller?'✅ Product submitted — waiting for admin approval':'✅ Product added!');
+  }
+  cm('mProd');buildHomeCatGrid();
+  if(loggedSeller)renderSellerDashboard();else renderAdmin('Products');
+}
+function deleteSellerProd(pid){
+  const p=PRODS.find(x=>x.id===pid);if(!p||!loggedSeller||p.sellerId!==loggedSeller.id){toast('Not your product!');return;}
+  if(!confirm('Delete "'+p.name+'"?'))return;
+  PRODS.splice(PRODS.indexOf(p),1);deleteProdFromFirestore(pid);toast('🗑️ Deleted');renderSellerDashboard();
+}
+
+// ── Orders ──
+function sellerSetStatus(oid,val){
+  const S=curSeller();if(!S)return;
+  db.collection('orders').doc(oid).update({['sellerStatus.'+S.id]:val}).then(()=>{
+    const o=ORDERS.find(x=>x.id===oid);if(o){o.sellerStatus=o.sellerStatus||{};o.sellerStatus[S.id]=val;}
+    toast('✅ Status: '+val);renderSellerTab();
+  }).catch(()=>toast('⚠️ Update failed'));
+}
+function sOrders(S){
+  const cs=_cur(),f=_SQ.orders;
+  let list=sOrdersOf(S);
+  if(f.q){const q=f.q.toLowerCase();list=list.filter(o=>String(o.id).toLowerCase().includes(q)||(o.customer||'').toLowerCase().includes(q)||(o.phone||'').includes(q));}
+  if(f.st!=='All')list=list.filter(o=>((o.sellerStatus||{})[S.id]||'Pending')===f.st);
+  return `<div class="dtitle">📋 Orders (${list.length})</div>
+  <div class="searchRow" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
+   <input class="inpf" style="max-width:300px" placeholder="🔍 Order ID, customer, phone..." value="${_esc(f.q)}" oninput="_SQ.orders.q=this.value;clearTimeout(window._sot);window._sot=setTimeout(renderSellerTab,350)">
+   <select class="inpf" style="max-width:160px" onchange="_SQ.orders.st=this.value;renderSellerTab()">${['All','Pending','Confirmed','Packed','Delivered'].map(x=>`<option${x===f.st?' selected':''}>${x}</option>`).join('')}</select></div>
+  ${list.map(o=>{const st=(o.sellerStatus||{})[S.id]||'Pending';return `<div class="panel" style="padding:12px;margin-bottom:10px;font-size:13px">
+   <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px"><b style="color:#0d47a1">${o.id}</b><span style="color:#888">${o.date||''}</span></div>
+   <div style="margin:6px 0">${_mine(o,S.id).map(i=>{const p=PRODS.find(x=>x.id==i.pid);return _esc((p?p.name:i.name||'Item'))+' ×'+i.qty;}).join(', ')}</div>
+   <div>👤 ${_esc(o.customer)} · 📞 ${_esc(o.phone)}<br>📍 ${_esc(o.address||o.addr||'')}</div>
+   <div style="margin-top:4px">${_esc(o.pay||'')} (${_esc(o.payStatus||'')}) · My amount: <b>${cs} ${_n(_amt(o,S.id))}</b>${o.status==='Cancelled'?' · <span style="color:#c62828;font-weight:700">Cancelled</span>':''}</div>
+   <select class="inpf" style="max-width:170px;margin-top:8px" onchange="sellerSetStatus('${o.id}',this.value)">${['Pending','Confirmed','Packed','Delivered'].map(x=>`<option${x===st?' selected':''}>${x}</option>`).join('')}</select></div>`;}).join('')||'<div class="panel" style="padding:24px;text-align:center;color:#999">No orders found.</div>'}`;
+}
+
+// ── Sales report ──
+function sReport(S){
+  const cs=_cur(),r=_SQ.rep;
+  if(!r.to)r.to=localDateStr();
+  if(!r.from){const d=new Date();d.setDate(d.getDate()-29);r.from=localDateStr(d);}
+  const ords=sOrdersOf(S).filter(o=>o.status!=='Cancelled'&&(!o.date||(o.date>=r.from&&o.date<=r.to)));
+  const byDay={},byProd={};let items=0,gross=0;
+  ords.forEach(o=>{
+    const a=_amt(o,S.id);gross+=a;byDay[o.date||'—']=(byDay[o.date||'—']||0)+a;
+    _mine(o,S.id).forEach(i=>{const p=PRODS.find(x=>x.id==i.pid);const k=p?p.name:(i.name||'Item');byProd[k]=byProd[k]||{q:0,a:0};byProd[k].q+=i.qty;byProd[k].a+=p?p.price*i.qty:0;items+=i.qty;});
+  });
+  const comm=Math.round(gross*(S.commission||10)/100),days=Object.keys(byDay).sort().reverse();
+  const top=Object.entries(byProd).sort((a,b)=>b[1].a-a[1].a);
+  window._repRows=[['Date','Sales'],...days.map(d=>[d,byDay[d]])];
+  return `<div class="dtitle">📈 Sales Report</div>
+  <div class="panel" style="padding:12px;margin-bottom:14px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+   From <input type="date" id="srFrom" class="inpf" style="max-width:150px" value="${r.from}"> To <input type="date" id="srTo" class="inpf" style="max-width:150px" value="${r.to}">
+   <button class="btn blue sm" onclick="_SQ.rep.from=byId('srFrom').value;_SQ.rep.to=byId('srTo').value;renderSellerTab()">Apply</button>
+   <button class="btn green sm" onclick="sRepCSV()">⬇️ CSV</button></div>
+  <div class="sgrid">${_dtab(ords.length,'Orders','#ff6f00')}${_dtab(items,'Items sold','#0d47a1')}${_dtab(cs+' '+_n(gross),'Gross sales','#c62828')}${_dtab(cs+' '+_n(comm),'Commission ('+(S.commission||10)+'%)','#6a1b9a')}${_dtab(cs+' '+_n(gross-comm),'Net earnings','#2e7d32')}</div>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px">
+   <div class="panel"><div class="ptitle">Day-wise</div><div style="overflow-x:auto"><table><thead><tr><th>Date</th><th>Sales</th></tr></thead><tbody>${days.map(d=>`<tr><td>${d}</td><td>${cs} ${_n(byDay[d])}</td></tr>`).join('')||'<tr><td colspan="2" style="text-align:center;color:#999;padding:14px">No sales in this range</td></tr>'}</tbody></table></div></div>
+   <div class="panel"><div class="ptitle">Top products</div><div style="overflow-x:auto"><table><thead><tr><th>Product</th><th>Qty</th><th>Sales</th></tr></thead><tbody>${top.map(([k,v])=>`<tr><td>${_esc(k)}</td><td>${v.q}</td><td>${cs} ${_n(v.a)}</td></tr>`).join('')||'<tr><td colspan="3" style="text-align:center;color:#999;padding:14px">—</td></tr>'}</tbody></table></div></div>
+  </div>`;
+}
+function sRepCSV(){
+  const csv=(window._repRows||[]).map(r=>r.map(c=>'"'+String(c).replace(/"/g,'""')+'"').join(',')).join('\n');
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='sales-report.csv';document.body.appendChild(a);a.click();a.remove();
+}
+
+// ── Customers (only people who bought from this seller) ──
+function sCustomers(S){
+  const cs=_cur(),map={};
+  sOrdersOf(S).forEach(o=>{
+    const k=(o.phone||o.email||o.customer||'').toLowerCase();if(!k)return;
+    const c=map[k]=map[k]||{name:o.customer,phone:o.phone,email:o.email,address:o.address||o.addr,n:0,spent:0,last:''};
+    c.n++;if(o.status!=='Cancelled')c.spent+=_amt(o,S.id);if((o.date||'')>c.last)c.last=o.date||'';
+  });
+  let list=Object.values(map).sort((a,b)=>b.spent-a.spent);
+  if(_SQ.cust){const q=_SQ.cust.toLowerCase();list=list.filter(c=>(c.name||'').toLowerCase().includes(q)||(c.phone||'').includes(q)||(c.email||'').toLowerCase().includes(q));}
+  return `<div class="dtitle">👥 My Customers (${list.length})</div>
+  <input class="inpf" style="max-width:320px;margin-bottom:12px" placeholder="🔍 Search customer..." value="${_esc(_SQ.cust)}" oninput="_SQ.cust=this.value;clearTimeout(window._sct);window._sct=setTimeout(renderSellerTab,350)">
+  <div class="panel"><div style="overflow-x:auto"><table><thead><tr><th>Name</th><th>Phone</th><th>Email</th><th>Orders</th><th>Spent</th><th>Last order</th></tr></thead><tbody>
+  ${list.map(c=>`<tr><td style="font-weight:700">${_esc(c.name)}</td><td>${_esc(c.phone)}</td><td>${_esc(c.email)}</td><td>${c.n}</td><td>${cs} ${_n(c.spent)}</td><td>${c.last}</td></tr>`).join('')||'<tr><td colspan="6" style="text-align:center;color:#999;padding:20px">No customers yet.</td></tr>'}
+  </tbody></table></div></div>`;
+}
+
+// generic small form modal
+function sModal(title,fields,vals,onSave){
+  const old=byId('sModalBox');if(old)old.remove();
+  const d=document.createElement('div');d.id='sModalBox';
+  d.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:9999;display:flex;align-items:center;justify-content:center;padding:14px';
+  const st='width:100%;padding:8px;border:1px solid #ddd;border-radius:6px;margin:4px 0 10px;box-sizing:border-box';
+  d.innerHTML=`<div style="background:#fff;border-radius:12px;padding:18px;width:100%;max-width:400px;max-height:90vh;overflow:auto;font-size:13px">
+   <div style="font-weight:700;font-size:15px;margin-bottom:10px">${title}</div>
+   ${fields.map(f=>`<label>${f.label}</label>${f.opts?`<select id="sm_${f.id}" style="${st}">${f.opts.map(o=>`<option${o===(vals[f.id]||f.opts[0])?' selected':''}>${o}</option>`).join('')}</select>`:`<input id="sm_${f.id}" type="${f.type||'text'}" style="${st}" value="${_esc(vals[f.id]||'')}" placeholder="${_esc(f.ph||'')}">`}`).join('')}
+   <div id="sm_err" style="color:#c62828;margin-bottom:8px"></div>
+   <button id="sm_ok" style="background:#2e7d32;color:#fff;border:none;padding:8px 16px;border-radius:6px;cursor:pointer">Save</button>
+   <button onclick="byId('sModalBox').remove()" style="background:#eee;border:none;padding:8px 16px;border-radius:6px;cursor:pointer;margin-left:6px">Cancel</button></div>`;
+  document.body.appendChild(d);
+  byId('sm_ok').onclick=()=>{const v={};fields.forEach(f=>v[f.id]=byId('sm_'+f.id).value.trim());const e=onSave(v);if(e){byId('sm_err').textContent=e;return;}d.remove();};
+}
+
+// ── Employees (seller's own staff) ──
+const _EMP_F=[{id:'name',label:'Name *'},{id:'role',label:'Role',ph:'e.g. Delivery, Helper'},{id:'phone',label:'Phone'},{id:'email',label:'Email'},{id:'salary',label:'Monthly salary',type:'number'},{id:'join',label:'Join date',type:'date'},{id:'status',label:'Status',opts:['Active','On Leave','Resigned']}];
+function sEmployees(S){
+  const L=S.employees||[],cs=_cur();
+  return `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;flex-wrap:wrap;gap:8px"><div class="dtitle" style="margin:0">👷 My Employees (${L.length})</div><button class="btn red" onclick="sEmpEdit('')">+ Add Employee</button></div>
+  <div class="panel"><div style="overflow-x:auto"><table><thead><tr><th>Name</th><th>Role</th><th>Phone</th><th>Salary</th><th>Joined</th><th>Status</th><th>Action</th></tr></thead><tbody>
+  ${L.map(e=>`<tr><td style="font-weight:700">${_esc(e.name)}<div style="font-size:11px;color:#888">${_esc(e.email)}</div></td><td>${_esc(e.role)}</td><td>${_esc(e.phone)}</td><td>${e.salary?cs+' '+_n(e.salary):'—'}</td><td>${e.join||'—'}</td><td>${e.status}</td>
+   <td style="white-space:nowrap"><button class="btn blue sm" onclick="sEmpEdit('${e.id}')">✏️</button> <button class="btn red sm" onclick="sEmpDel('${e.id}')">🗑️</button></td></tr>`).join('')||'<tr><td colspan="7" style="text-align:center;color:#999;padding:20px">No employees added yet.</td></tr>'}
+  </tbody></table></div></div>`;
+}
+function sEmpEdit(id){
+  const S=curSeller();if(!S)return;S.employees=S.employees||[];
+  const cur=S.employees.find(e=>e.id===id)||{};
+  sModal(id?'✏️ Edit Employee':'+ Add Employee',_EMP_F,cur,v=>{
+    if(!v.name)return 'Name required';
+    if(id)Object.assign(cur,v);else S.employees.push({id:'SE'+Date.now(),...v});
+    saveSeller(S);toast('✅ Saved');renderSellerTab();
+  });
+}
+function sEmpDel(id){const S=curSeller();if(!S||!confirm('Remove this employee?'))return;S.employees=(S.employees||[]).filter(e=>e.id!==id);saveSeller(S);renderSellerTab();}
+
+// ── Seller categories ──
+function sCategories(S){
+  const L=S.cats||[];
+  return `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;flex-wrap:wrap;gap:8px"><div class="dtitle" style="margin:0">📂 My Categories (${L.length})</div><button class="btn red" onclick="sCatEdit('')">+ Add Category</button></div>
+  <div style="font-size:12px;color:#666;margin-bottom:10px">These categories are only yours. When adding a product you can pick from them as well as the store's main categories.</div>
+  <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px">
+  ${L.map(c=>`<div class="panel" style="padding:16px;text-align:center"><div style="font-size:34px">${c.emoji||'📁'}</div><div style="font-weight:700">${_esc(c.name)}</div>
+   <div style="font-size:12px;color:#666">${PRODS.filter(p=>p.sellerId===S.id&&p.cat===c.name).length} products</div><div style="font-size:11px;color:#888;margin:4px 0">${_esc(c.desc)}</div>
+   <span class="pill" style="background:${c.status==='Hidden'?'#f5f5f5':'#e8f5e9'};color:${c.status==='Hidden'?'#999':'#2e7d32'}">${c.status||'Active'}</span>
+   <div style="display:flex;gap:6px;margin-top:8px"><button class="btn blue sm" style="flex:1" onclick="sCatEdit('${c.id}')">✏️</button><button class="btn red sm" style="flex:1" onclick="sCatDel('${c.id}')">🗑️</button></div></div>`).join('')||'<div class="panel" style="padding:24px;color:#999;grid-column:1/-1;text-align:center">No categories yet.</div>'}</div>`;
+}
+function sCatEdit(id){
+  const S=curSeller();if(!S)return;S.cats=S.cats||[];
+  const cur=S.cats.find(c=>c.id===id)||{};
+  sModal(id?'✏️ Edit Category':'+ Add Category',[{id:'name',label:'Name *'},{id:'emoji',label:'Emoji',ph:'📁'},{id:'desc',label:'Description'},{id:'status',label:'Status',opts:['Active','Hidden']}],cur,v=>{
+    if(!v.name)return 'Name required';
+    if(S.cats.find(c=>c.id!==id&&c.name.toLowerCase()===v.name.toLowerCase())||CATS.find(c=>c.name.toLowerCase()===v.name.toLowerCase()))return 'Category already exists';
+    if(id){const old=cur.name;Object.assign(cur,v);if(old!==v.name)PRODS.filter(p=>p.sellerId===S.id&&p.cat===old).forEach(p=>{p.cat=v.name;saveProdToFirestore(p);});}
+    else S.cats.push({id:'SC'+Date.now(),...v,emoji:v.emoji||'📁'});
+    saveSeller(S);toast('✅ Saved');renderSellerTab();
+  });
+}
+function sCatDel(id){const S=curSeller();if(!S||!confirm('Delete this category? Products keep their name.'))return;S.cats=(S.cats||[]).filter(c=>c.id!==id);saveSeller(S);renderSellerTab();}
+
+// ── Seller flash sale ──
+function sFlash(S){
+  const mine=PRODS.filter(p=>p.sellerId===S.id&&prodLive(p)),act=mine.filter(flashOn),cs=_cur();
+  return `<div class="dtitle">⚡ My Flash Sale</div>
+  <div class="panel" style="margin-bottom:16px"><div style="font-size:14px;font-weight:700;margin-bottom:10px">Start a flash sale on my products</div>
+   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:10px">
+    <div><label style="font-size:12px;font-weight:600">Discount % *</label><input class="inpf" id="sf_pct" type="number" min="1" max="90" value="20"></div>
+    <div><label style="font-size:12px;font-weight:600">Duration (hours) *</label><input class="inpf" id="sf_hrs" type="number" min="0.5" max="72" step="0.5" value="4"></div></div>
+   <div style="font-size:12px;font-weight:600;margin-bottom:6px">Choose products</div>
+   <div style="max-height:240px;overflow:auto;border:1px solid #eee;border-radius:8px;padding:6px;margin-bottom:10px">
+   ${mine.map(p=>`<label style="display:flex;gap:8px;padding:5px;font-size:13px;cursor:pointer"><input type="checkbox" class="sfChk" value="${p.id}"> ${_esc(p.name)} <span style="color:#888;margin-left:auto">${cs} ${_n(p._eff!==undefined?p._base:p.price)}</span></label>`).join('')||'<div style="color:#999;padding:10px">No live products yet — products appear here once approved.</div>'}</div>
+   <button class="btn red" onclick="sFlashStart()">⚡ Start Flash Sale</button></div>
+  <div class="panel"><div class="ptitle">Running now (${act.length})</div><div style="overflow-x:auto"><table><thead><tr><th>Product</th><th>Discount</th><th>Sale price</th><th>Time left</th><th></th></tr></thead><tbody>
+  ${act.map(p=>`<tr><td style="font-weight:700">${_esc(p.name)}</td><td>-${p.flashPct}%</td><td>${cs} ${_n(p.price)}</td><td>${Math.max(1,Math.round((p.flashEnd-Date.now())/60000))} min</td><td><button class="btn gray sm" onclick="sFlashStop(${p.id})">⏹️ Stop</button></td></tr>`).join('')||'<tr><td colspan="5" style="text-align:center;color:#999;padding:16px">No flash sale running.</td></tr>'}
+  </tbody></table></div></div>
+  <div style="font-size:12px;color:#888;margin-top:10px">Flash sale only affects your own products. Prices return to normal automatically when the time ends.</div>`;
+}
+function sFlashStart(){
+  const S=curSeller();if(!S)return;
+  const pct=parseFloat(byId('sf_pct').value),hrs=parseFloat(byId('sf_hrs').value);
+  const ids=[...document.querySelectorAll('.sfChk:checked')].map(c=>c.value);
+  if(!(pct>=1&&pct<=90)){toast('Discount must be 1-90%');return;}
+  if(!(hrs>=0.5&&hrs<=72)){toast('Duration 0.5 - 72 hours');return;}
+  if(!ids.length){toast('Select at least one product');return;}
+  const end=Date.now()+hrs*3600000;
+  ids.forEach(id=>{const p=PRODS.find(x=>String(x.id)===id&&x.sellerId===S.id);if(!p)return;p.flashPct=pct;p.flashEnd=end;saveProdToFirestore(p);});
+  applyFlashPrices();renderProds();toast('⚡ Flash sale started on '+ids.length+' product(s)');renderSellerTab();
+}
+function sFlashStop(pid){
+  const p=PRODS.find(x=>x.id===pid);if(!p)return;
+  p.flashPct=0;p.flashEnd=0;saveProdToFirestore(p);applyFlashPrices();renderProds();toast('Flash sale stopped');renderSellerTab();
+}
+
+// ── Coupons ──
+function sCoupons(S){
+  return `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;flex-wrap:wrap;gap:8px"><div class="dtitle" style="margin:0">🎟️ My Coupons</div><button class="btn red" onclick="openAddCoupon('seller')">+ New Coupon</button></div>
+  <div class="panel"><div style="overflow-x:auto"><table><thead><tr><th>Code</th><th>Description</th><th>Discount</th><th>Min Order</th><th>Expiry</th><th>Used</th><th>Status</th><th>Actions</th></tr></thead><tbody>${sellerCouponRows(S.id)}</tbody></table></div></div>`;
+}
+
+// ── Settings ──
+function uploadSellerLogo(){
+  const s=curSeller();if(!s)return;const file=byId('sellerLogoFile')?.files[0];
+  if(!file){toast('⚠️ Choose an image first');return;}
+  if(file.size>600000){toast('⚠️ Image too large (max ~600KB)');return;}
+  const name=(byId('sellerLogoName')?.value||'').trim()||'Store Logo';s.logos=s.logos||[];
+  const r=new FileReader();r.onload=e=>{const id='logo_'+Date.now();s.logos.push({id,name,url:e.target.result});s.activeLogo=id;saveSeller(s);toast('✅ Logo uploaded');renderSellerTab();};r.readAsDataURL(file);
+}
+function setSellerActiveLogo(id){const s=curSeller();if(!s)return;s.activeLogo=s.activeLogo===id?'':id;saveSeller(s);renderSellerTab();}
+function deleteSellerLogo(id){const s=curSeller();if(!s||!confirm('Delete this logo?'))return;s.logos=(s.logos||[]).filter(l=>l.id!==id);if(s.activeLogo===id)s.activeLogo='';saveSeller(s);renderSellerTab();}
+function saveSellerPan(){const s=curSeller();if(!s)return;s.panNumber=(byId('sellerPanInp').value||'').trim();saveSeller(s);toast('✅ PAN saved');}
+function sellerSavePayoutInfo(){const s=curSeller();if(!s)return;const v=byId('sPayoutInfo').value.trim();db.collection('sellerPrivate').doc(s.id).set({payoutInfo:v},{merge:true}).then(()=>{SPRIV[s.id]={...(SPRIV[s.id]||{}),payoutInfo:v};toast('✅ Payout account saved (private)');}).catch(()=>toast('⚠️ Save failed'));}
+function uploadSellerQR(inp,m){
+  const s=curSeller(),f=inp.files[0];if(!s||!f)return;
+  if(f.size>600000){toast('⚠️ Image too large (max ~600KB)');return;}
+  s.payQR=s.payQR||{eSewa:'',Khalti:'',NepalPay:'',BankQR:''};
+  const r=new FileReader();r.onload=e=>{s.payQR[m]=e.target.result;saveSeller(s);toast('✅ QR uploaded');renderSellerTab();};r.readAsDataURL(f);
+}
+function sSaveProfile(){
+  const S=curSeller();if(!S)return;
+  const name=byId('sp_name').value.trim();if(!name){toast('Shop name required');return;}
+  const changed=name!==S.name;
+  S.name=name;S.phone=byId('sp_phone').value.trim();S.address=byId('sp_addr').value.trim();S.about=byId('sp_about').value.trim();
+  if(changed)PRODS.filter(p=>p.sellerId===S.id).forEach(p=>{p.sellerName=name;saveProdToFirestore(p);});
+  saveSeller(S);toast('✅ Profile saved');renderSellerTab();
+}
+function sSettings(S){
+  if(SPRIV[S.id]===undefined){SPRIV[S.id]=null;loadSellerPriv(S.id,()=>{if(curSTab==='Settings'&&!_typing())renderSellerTab();});}
+  const logo=(S.logos||[]).find(l=>l.id===S.activeLogo),pq=S.payQR||{},byAdm=SELLER_CTX.byAdmin,inp='class="inpf"';
+  const box=(t,b)=>`<div class="panel" style="padding:16px;margin-bottom:16px"><div style="font-weight:700;font-size:14px;margin-bottom:10px">${t}</div>${b}</div>`;
+  return `<div class="dtitle">⚙️ Settings</div>`+
+  box('🏪 Shop profile',`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px"><div><label style="font-size:12px">Shop name</label><input ${inp} id="sp_name" value="${_esc(S.name)}"></div><div><label style="font-size:12px">Phone</label><input ${inp} id="sp_phone" value="${_esc(S.phone)}"></div><div><label style="font-size:12px">Address</label><input ${inp} id="sp_addr" value="${_esc(S.address)}"></div><div><label style="font-size:12px">About shop</label><input ${inp} id="sp_about" value="${_esc(S.about)}"></div></div><button class="btn red" style="margin-top:10px" onclick="sSaveProfile()">Save profile</button><div style="font-size:11px;color:#888;margin-top:8px">Login email: ${_esc(S.email)} · Commission: ${S.commission||10}% (set by admin)</div>`)+
+  box('🔑 Login & password',byAdm?`<button class="btn blue" onclick="adminSendReset('${S.id}')">📧 Send password reset link to seller</button>`:`<button class="btn blue" onclick="openAccountSettings('seller')">⚙️ Change shop email / password</button>`)+
+  box('🧾 PAN number',`<div style="display:flex;gap:8px"><input ${inp} id="sellerPanInp" value="${_esc(S.panNumber)}" placeholder="PAN"><button class="btn red" onclick="saveSellerPan()">Save</button></div>`)+
+  box('🏦 Payout account',`<textarea id="sPayoutInfo" class="inpf" style="min-height:60px" placeholder="eSewa/Khalti number or Bank name + account no. + holder">${_esc((SPRIV[S.id]||{}).payoutInfo)}</textarea><button class="btn green" style="margin-top:6px" onclick="sellerSavePayoutInfo()">Save</button>`)+
+  box('📱 Payment QR codes',`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px">${['eSewa','Khalti','NepalPay','BankQR'].map(m=>`<div style="text-align:center;border:1px solid #eee;border-radius:8px;padding:8px"><div style="font-size:12px;font-weight:700;margin-bottom:6px">${m}</div>${pq[m]?`<img src="${pq[m]}" style="width:100%;max-height:120px;object-fit:contain">`:'<div style="color:#bbb;font-size:12px;padding:20px 0">Not set</div>'}<input type="file" accept="image/*" style="font-size:10px;width:100%" onchange="uploadSellerQR(this,'${m}')"></div>`).join('')}</div>`)+
+  box('🖼️ Store logo',`<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:10px"><div style="width:60px;height:60px;border:1px solid #eee;border-radius:8px;display:flex;align-items:center;justify-content:center;overflow:hidden">${logo?`<img src="${logo.url}" style="width:100%;height:100%;object-fit:contain">`:'🏪'}</div><input ${inp} id="sellerLogoName" placeholder="Logo name" style="max-width:180px"><input type="file" accept="image/*" id="sellerLogoFile" style="font-size:11px"><button class="btn red" onclick="uploadSellerLogo()">📤 Upload</button></div>
+   <div style="display:flex;gap:8px;flex-wrap:wrap">${(S.logos||[]).map(l=>`<div style="text-align:center;border:2px solid ${S.activeLogo===l.id?'#c62828':'#eee'};border-radius:8px;padding:6px;width:90px;cursor:pointer" onclick="setSellerActiveLogo('${l.id}')"><img src="${l.url}" style="width:100%;height:44px;object-fit:contain"><div style="font-size:9px">${_esc(l.name)}${S.activeLogo===l.id?' ✅':''}</div><button onclick="event.stopPropagation();deleteSellerLogo('${l.id}')" style="border:none;background:none;color:#c62828;font-size:9px;cursor:pointer">🗑️</button></div>`).join('')}</div>`);
+}
+
+// account button for a logged-in seller opens the dashboard
+const _renderAcct0=renderAcct;
+renderAcct=function(){if(!loggedAdmin&&!loggedEmp&&loggedSeller){renderSellerDashboard();return;}_renderAcct0();};
+// clearer login messages
+const _doSellerLogin0=doSellerLogin;
+doSellerLogin=function(){
+  const email=(byId('slEmail')||{}).value?.trim().toLowerCase(),pass=(byId('slPass')||{}).value,err=byId('slErr');
+  const bad=m=>{err.style.display='block';err.textContent=m;};
+  auth.signInWithEmailAndPassword(email,pass).then(c=>db.collection('sellers').doc(c.user.uid).get().then(d=>{
+    if(!d.exists){auth.signOut();return bad('Seller account not found.');}
+    const x=d.data();
+    if(x.status!=='Approved'){auth.signOut();return bad(x.status==='Rejected'?'Your application was rejected by admin.':x.status==='Suspended'?'Your account is suspended. Contact admin.':'Account pending admin approval.');}
+    loggedSeller=x;SELLERS=[x];SELLER_CTX={id:x.id,byAdmin:false};byId('mSellerLogin').style.display='none';
+    listenSellersRealtime();window._startL&&window._startL();curSTab='Overview';renderSellerDashboard();
+  })).catch(()=>bad('Invalid email or password.'));
+};
+
+// ═══════════════ ADMIN: SELLERS TAB (search + full view) ═══════════════
+const _SF={q:'',st:'All'};
+function adminSuspendSeller(id){const s=SELLERS.find(x=>x.id===id);if(s){s.status='Suspended';saveSellers();toast('Seller suspended.');renderAdmin('Sellers');}}
+function renderAdminSellers(el){
+  const cnt=st=>st==='All'?SELLERS.length:SELLERS.filter(s=>s.status===st).length;
+  el.innerHTML=`<div class="dtitle">🏪 Seller Management</div>
+  <div class="panel" style="padding:12px;margin-bottom:14px">
+   <input class="inpf" id="selSearch" placeholder="🔍 Search seller by name, email, phone or ID..." value="${_esc(_SF.q)}" oninput="_SF.q=this.value;renderAdminSellerList()">
+   <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px">${['All','Approved','Pending','Suspended','Rejected'].map(s=>`<button class="btn ${_SF.st===s?'blue':'gray'} sm" onclick="_SF.st='${s}';renderAdminSellers(byId('adminDash'))">${s} (${cnt(s)})</button>`).join('')}</div></div>
+  <div id="selList"></div>`;
+  renderAdminSellerList();
+}
+function renderAdminSellerList(){
+  const box=byId('selList');if(!box)return;const cs=_cur();
+  let L=SELLERS.filter(s=>_SF.st==='All'||s.status===_SF.st);
+  if(_SF.q){const q=_SF.q.toLowerCase();L=L.filter(s=>[s.name,s.email,s.phone,s.id].some(v=>(v||'').toLowerCase().includes(q)));}
+  const pc={Approved:'#2e7d32',Pending:'#e65100',Suspended:'#555',Rejected:'#c62828'};
+  box.innerHTML=L.map(s=>{
+    const st=sStats(s);
+    return `<div class="panel" style="padding:14px;margin-bottom:12px">
+    <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">
+     <div><div style="font-weight:800;font-size:15px">${_esc(s.name)} <span class="pill" style="background:${pc[s.status]||'#888'}22;color:${pc[s.status]||'#888'}">${s.status}</span></div>
+      <div style="font-size:12px;color:#666">${_esc(s.email)} · ${_esc(s.phone)||'no phone'} · joined ${_esc(s.joinDate||'')}</div>
+      ${s.address?`<div style="font-size:12px;color:#666">📍 ${_esc(s.address)}</div>`:''}</div>
+     <div style="display:flex;align-items:center;gap:6px">Commission <input type="number" value="${s.commission}" min="0" max="50" style="width:48px;text-align:center;border:1px solid #ddd;border-radius:4px;padding:3px" onchange="adminUpdateCommission('${s.id}',this.value)">%</div></div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin:10px 0;font-size:12px">
+     <div style="background:#f5f5f5;border-radius:6px;padding:8px"><div style="color:#888">Products</div><b>${st.live} live${st.pend?` · <span style="color:#e65100">${st.pend} pending</span>`:''}</b></div>
+     <div style="background:#f5f5f5;border-radius:6px;padding:8px"><div style="color:#888">Orders</div><b>${st.ords.length}</b></div>
+     <div style="background:#f5f5f5;border-radius:6px;padding:8px"><div style="color:#888">Sales</div><b>${cs} ${_n(st.rev)}</b></div>
+     <div style="background:#f5f5f5;border-radius:6px;padding:8px"><div style="color:#888">Due to seller</div><b>${cs} ${_n(st.fin.due)}</b></div>
+     <div style="background:#f5f5f5;border-radius:6px;padding:8px"><div style="color:#888">Employees</div><b>${(s.employees||[]).length}</b></div></div>
+    ${adminPayoutHTML(s)}
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
+     <button class="btn blue sm" onclick="openSellerPortal('${s.id}')">👁️ View full dashboard</button>
+     ${s.status!=='Approved'?`<button class="btn green sm" onclick="adminApproveSeller('${s.id}')">${s.status==='Pending'?'Approve':'Activate'}</button>`:`<button class="btn gray sm" onclick="adminSuspendSeller('${s.id}')">Suspend</button>`}
+     ${s.status==='Pending'?`<button class="btn red sm" onclick="adminRejectSeller('${s.id}')">Reject</button>`:''}
+     ${s.status==='Approved'?`<button class="btn green sm" onclick="adminMarkPaid('${s.id}')">💸 Record payout</button>`:''}
+     <button class="btn orange sm" onclick="adminSendReset('${s.id}')">📧 Reset link</button></div></div>`;
+  }).join('')||'<div class="panel" style="padding:24px;text-align:center;color:#999">No sellers found.</div>';
+}
+
+// ═══════════════ ADMIN: NOTIFICATIONS ═══════════════
+let _nFilter='All',_nSig='',_nCount=-1,_nact=false;
+function buildNotifs(){
+  const n=[],cs=_cur();
+  SELLERS.filter(s=>s.status==='Pending').forEach(s=>n.push({g:'Sellers',icon:'🏪',title:'New seller application',who:s.name,lines:[s.email,s.phone,'Applied '+(s.joinDate||'')],key:'s'+s.id,
+    btns:[['✅ Approve',`adminApproveSeller('${s.id}')`,'green'],['❌ Reject',`adminRejectSeller('${s.id}')`,'red'],['👁️ View',`openSellerPortal('${s.id}')`,'blue']]}));
+  PRODS.filter(p=>p.approval==='Pending').forEach(p=>n.push({g:'Products',icon:'📦',title:'Product approval request',who:p.name,img:p.img,lines:['Seller: '+(p.sellerName||''),'Category: '+p.cat+' · Price: '+cs+' '+_n(p.price)+' (was '+_n(p.old)+') · Stock: '+p.stock,(p.desc||'').slice(0,120)],key:'p'+p.id,
+    btns:[['✅ Approve',`adminApproveProd(${p.id})`,'green'],['❌ Reject',`adminRejectProd(${p.id})`,'red'],['👁️ Seller',`openSellerPortal('${p.sellerId}')`,'blue']]}));
+  LEAVES.filter(l=>l.status==='Pending').forEach(l=>n.push({g:'Employees',icon:'📝',title:'Leave request',who:l.emp,lines:[l.type+' · '+l.from+' → '+l.to+' ('+daysBetween(l.from,l.to)+' day)',l.reason||''],key:'l'+l.id,
+    btns:[['✅ Approve',`nLeave('${l.id}','Approved')`,'green'],['❌ Reject',`nLeave('${l.id}','Rejected')`,'red']]}));
+  ORDERS.filter(o=>o.cancelReq).forEach(o=>n.push({g:'Customers',icon:'🛑',title:'Order cancellation request',who:o.customer+' · '+o.id,lines:['Total: '+cs+' '+_n(o.total),'Reason: '+o.cancelReq],key:'c'+o.id,
+    btns:[['✅ Approve cancel',`approveCancelAdmin('${o.id}')`,'green'],['❌ Reject',`nRejectCancel('${o.id}')`,'red']]}));
+  (RESETREQ||[]).forEach(r=>n.push({g:'Password',icon:'🔑',title:'Password reset request',who:r.email,lines:['Requested '+(r.date||'')],key:'r'+r.id,
+    btns:[['✅ Approve & send link',`adminResetDecision('${r.id}',true)`,'green'],['Reject',`adminResetDecision('${r.id}',false)`,'red']]}));
+  return n;
+}
+function nAct(code){_nact=true;try{(0,eval)(code);}finally{_nact=false;}setTimeout(()=>{notifTick(true);if(curATab==='Notifications')renderNotifs();},400);}
+function nLeave(id,st){const l=LEAVES.find(x=>x.id===id);if(!l)return;l.status=st;saveLeaveToFirestore(l);toast((st==='Approved'?'✅ Leave approved for ':'❌ Leave rejected for ')+l.emp);}
+function nRejectCancel(oid){const o=ORDERS.find(x=>x.id===oid);if(!o)return;o.cancelReq=null;updateOrderInFirestore(oid,{cancelReq:null});toast('Cancellation request rejected');}
+function adminApproveProd(pid){const p=PRODS.find(x=>x.id===pid);if(!p)return;p.approval='Approved';p.rejectNote='';saveProdToFirestore(p);toast('✅ "'+p.name+'" approved — now live on store');renderProds();}
+function adminRejectProd(pid){
+  const p=PRODS.find(x=>x.id===pid);if(!p)return;
+  const why=prompt('Reason for rejection (seller will see this):','');if(why===null)return;
+  p.approval='Rejected';p.rejectNote=why;saveProdToFirestore(p);toast('Product rejected');
+}
+function renderNotifs(){
+  const el=byId('adminDash');if(!el||curATab!=='Notifications')return;
+  const all=buildNotifs(),groups=['All','Sellers','Products','Employees','Customers','Password'];
+  const L=_nFilter==='All'?all:all.filter(x=>x.g===_nFilter);
+  const cl={green:'green',red:'red',blue:'blue'};
+  el.innerHTML=`<div class="dtitle">🔔 Notifications <span class="pill" style="background:#fff3e0;color:#e65100;font-size:12px">${all.length} pending</span></div>
+  <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px">${groups.map(g=>`<button class="btn ${_nFilter===g?'blue':'gray'} sm" onclick="_nFilter='${g}';renderNotifs()">${g} (${g==='All'?all.length:all.filter(x=>x.g===g).length})</button>`).join('')}</div>
+  ${L.map(x=>`<div class="panel" style="padding:14px;margin-bottom:10px;border-left:4px solid #ff6f00"><div style="display:flex;gap:12px;align-items:flex-start">
+   ${x.img?`<img src="${x.img}" style="width:60px;height:60px;object-fit:cover;border-radius:8px">`:`<div style="font-size:30px">${x.icon}</div>`}
+   <div style="flex:1;min-width:0"><div style="font-size:11px;color:#999;text-transform:uppercase">${x.g} · ${x.title}</div><div style="font-weight:800;font-size:15px">${_esc(x.who)}</div>
+   ${x.lines.filter(Boolean).map(t=>`<div style="font-size:12px;color:#555">${_esc(t)}</div>`).join('')}
+   <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">${x.btns.map(b=>`<button class="btn ${cl[b[2]]} sm" onclick="nAct(${_esc(JSON.stringify(b[1]))})">${b[0]}</button>`).join('')}</div></div></div></div>`).join('')||'<div class="panel" style="padding:30px;text-align:center;color:#999">🎉 No pending requests.</div>'}`;
+}
+function notifTick(force){
+  if(!loggedAdmin)return;
+  const n=buildNotifs(),sig=n.map(x=>x.key).join('|');
+  const b=byId('notifBadge'),bc=byId('bellCnt');
+  if(b){b.textContent=n.length;b.style.display=n.length?'inline-block':'none';}
+  if(bc)bc.textContent=n.length;
+  if(_nCount>=0&&n.length>_nCount)toast('🔔 New request: '+n[n.length-1].title);
+  _nCount=n.length;
+  if(sig!==_nSig||force){_nSig=sig;if(curATab==='Notifications'&&!_typing())renderNotifs();}
+}
+const _renderAdmin0=renderAdmin;
+renderAdmin=function(tab){
+  if(_nact)return;
+  if(tab==='Notifications'){renderNotifs();return;}
+  _renderAdmin0(tab);
+};
+
+// ═══════════════ ADMIN: PASSWORD RESET (actually changes the password) ═══════════════
+function openAdminPassReset(){
+  const el=byId('mAdminPassReset');if(!el)return;
+  const opt=(v,t)=>`<option value="${_esc(v)}">${_esc(t)}</option>`;
+  const grp=(l,a)=>a.length?`<optgroup label="${l}">${a.join('')}</optgroup>`:'';
+  el.innerHTML=`<div class="mbox" style="max-width:440px">
+   <div style="font-size:16px;font-weight:800;margin-bottom:14px">🔑 Reset Password</div>
+   <label style="font-size:12px;font-weight:600">Select account</label>
+   <select class="inpf" id="apUser" style="margin:5px 0 10px" onchange="byId('apCurWrap').style.display=this.value==='adm'?'block':'none'">
+    <option value="">— Select —</option>${opt('adm','👤 Admin (my own password)')}
+    ${grp('Employees',(EMPS||[]).map(e=>opt('emp:'+e.id,e.name+' — '+(e.username||e.email))))}
+    ${grp('Sellers',(SELLERS||[]).map(s=>opt('sel:'+s.email,s.name+' — '+s.email)))}
+    ${grp('Customers',(CUSTS||[]).filter(c=>c.email).map(c=>opt('cus:'+c.email,c.name+' — '+c.email)))}</select>
+   <div id="apCurWrap" style="display:none"><label style="font-size:12px;font-weight:600">Current admin password *</label><input class="inpf" id="apCur" type="password" style="margin:5px 0 10px"></div>
+   <label style="font-size:12px;font-weight:600">New password * (min 6 characters)</label><input class="inpf" id="apNew" type="text" style="margin:5px 0 10px" placeholder="New password">
+   <label style="font-size:12px;font-weight:600">Confirm new password *</label><input class="inpf" id="apConf" type="text" style="margin:5px 0 10px" placeholder="Repeat password">
+   <div id="apMsg" style="font-size:12px;margin-bottom:10px;display:none"></div>
+   <div style="display:flex;gap:8px"><button onclick="adminDoPassReset()" class="btn red" style="flex:1">Change Password</button><button onclick="byId('mAdminPassReset').style.display='none'" class="btn" style="background:#eee;color:#333;flex:1">Close</button></div>
+   <div style="margin-top:14px;border-top:1px solid #eee;padding-top:12px"><div style="font-size:12px;color:#666;margin-bottom:6px">Sellers &amp; customers can also be sent a reset link by email:</div>
+   <button onclick="adminSendEmailReset()" style="background:#ff6f00;color:#fff;border:none;padding:10px 16px;border-radius:6px;cursor:pointer;font-size:13px;width:100%">📧 Send reset email</button></div></div>`;
+  el.style.display='flex';
+}
+function _apSay(t,ok){const m=byId('apMsg');m.style.display='block';m.style.color=ok?'#2e7d32':'#c62828';m.textContent=t;}
+async function adminDoPassReset(){
+  const v=byId('apUser').value,np=byId('apNew').value,cf=byId('apConf').value;
+  if(!v)return _apSay('⚠️ Select an account first.');
+  if(np.length<6)return _apSay('⚠️ Password must be at least 6 characters.');
+  if(np!==cf)return _apSay('⚠️ Passwords do not match.');
+  try{
+    if(v==='adm'){
+      const cp=byId('apCur').value;if(!cp)return _apSay('⚠️ Enter your current admin password.');
+      const u=auth.currentUser;
+      await u.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(u.email,cp));
+      await u.updatePassword(np);
+      _apSay('✅ Admin password changed. Use the new password next login.',true);
+    }else{
+      if(!(firebase.functions))throw {code:'nofn'};
+      const isEmp=v.startsWith('emp:'),e=isEmp?EMPS.find(x=>x.id===v.slice(4)):null;
+      if(isEmp&&!e)return _apSay('❌ Employee not found.');
+      const email=isEmp?e.email:v.slice(4);
+      const r=await firebase.functions().httpsCallable('adminSetPassword')({email,password:np,create:isEmp});
+      if(isEmp&&r.data&&r.data.uid){
+        e.uid=r.data.uid;await _empRegister(e,r.data.uid);
+        await db.collection('employees').doc(e.id).update({uid:r.data.uid,needsReset:firebase.firestore.FieldValue.delete()});
+      }
+      _apSay('✅ Password changed for '+email+'. They can log in with it now.',true);
+    }
+    byId('apNew').value='';byId('apConf').value='';if(byId('apCur'))byId('apCur').value='';
+  }catch(e){
+    const c=e&&e.code||'';
+    if(c==='auth/wrong-password'||c==='auth/invalid-credential')_apSay('❌ Current admin password is wrong.');
+    else if(c==='nofn'||/not-found|unavailable|internal|unimplemented/.test(c))_apSay('❌ Changing another person\'s password needs the "adminSetPassword" Cloud Function (see functions-adminSetPassword.js). Until it is deployed, use "Send reset email" (sellers/customers).');
+    else _apSay('❌ Failed: '+(e.message||c));
+  }
+}
+function adminSendEmailReset(){
+  const v=byId('apUser').value;
+  if(!v||v==='adm'||v.startsWith('emp:'))return _apSay('⚠️ Select a seller or customer (they log in with email).');
+  const email=v.slice(4);
+  auth.sendPasswordResetEmail(email).then(()=>_apSay('✅ Reset link sent to '+email,true)).catch(e=>_apSay('❌ '+(e.message||e.code)));
+}
+
+// ═══════════════ BACKGROUND TICK ═══════════════
+let _pSig='';
+setInterval(()=>{
+  try{
+    if(loggedAdmin){notifTick();backfillOrderTrack();backfillOrderFields();}
+    const pg=byId('pg-seller');
+    if(SELLER_CTX&&pg&&pg.classList.contains('on')){
+      const S=curSeller();if(!S)return;
+      const sig=JSON.stringify([sOrdersOf(S).map(o=>[o.id,o.status,(o.sellerStatus||{})[S.id]]),PRODS.filter(p=>p.sellerId===S.id).map(p=>[p.id,p.approval,p.stock,p.price]),S.status,S.commission,PAYOUTS.length]);
+      if(sig!==_pSig){const first=_pSig==='';_pSig=sig;if(!first&&!_typing()&&!byId('sModalBox'))renderSellerTab();}
+    }
+  }catch(e){}
+},2000);
+
+
+// ═══════════════ SECURITY: employees use real Firebase accounts (no passwords in database) ═══════════════
+function _secAuth(){
+  const a=firebase.apps.find(x=>x.name==='sec')||firebase.initializeApp(firebase.app().options,'sec');
+  return a.auth();
+}
+async function _empAuthCreate(email,pass){
+  const sa=_secAuth();
+  try{const c=await sa.createUserWithEmailAndPassword(email,pass);const uid=c.user.uid;await sa.signOut();return uid;}
+  catch(e){
+    if(e.code==='auth/email-already-in-use'){
+      try{const c=await sa.signInWithEmailAndPassword(email,pass);const uid=c.user.uid;await sa.signOut();return uid;}catch(_){return null;}
+    }
+    throw e;
+  }
+}
+async function _empRegister(emp,uid){
+  const b=db.batch();
+  b.set(db.collection('empUids').doc(uid),{id:emp.id,email:emp.email});
+  if(emp.username)b.set(db.collection('empLogins').doc(emp.username.toLowerCase()),{email:emp.email});
+  await b.commit();
+}
+let _empUnsub=null,_migRun=false;
+function listenEmpsRealtime(){
+  if(_empUnsub){_empUnsub();_empUnsub=null;}
+  if(typeof db==='undefined'||!isAdminUser())return;
+  _empUnsub=db.collection('employees').onSnapshot(sn=>{
+    sn.docChanges().forEach(ch=>{
+      const data=ch.doc.data(),i=EMPS.findIndex(e=>e.id===ch.doc.id);
+      if(ch.type==='removed'){if(i>-1)EMPS.splice(i,1);}
+      else if(i>-1)EMPS[i]={...EMPS[i],...data};else EMPS.push(data);
+    });
+    if(loggedAdmin&&curATab==='Employees'&&!_typing())renderAdmin('Employees');
+    migrateEmpPasswords();
+  },e=>console.error('employees listen',e));
+}
+// one-time: move old plain-text passwords into real accounts, then delete them from the database
+async function migrateEmpPasswords(){
+  if(_migRun||!isAdminUser())return;
+  const todo=EMPS.filter(e=>e.pass&&e.email);if(!todo.length)return;
+  _migRun=true;let ok=0,reset=0;
+  for(const e of todo){
+    try{
+      const uid=await _empAuthCreate(e.email.toLowerCase(),e.pass);
+      const upd={pass:firebase.firestore.FieldValue.delete()};
+      if(uid){e.uid=uid;await _empRegister(e,uid);upd.uid=uid;ok++;}else{upd.needsReset=true;reset++;}
+      await db.collection('employees').doc(e.id).update(upd);delete e.pass;
+    }catch(err){console.error('migrate',e.id,err);}
+  }
+  _migRun=false;
+  toast('🔐 Employee passwords secured: '+ok+' moved'+(reset?', '+reset+' need Reset Password':''));
+}
+function ordersQuery(){
+  const u=auth.currentUser;if(!u)return null;
+  if(isAdminUser())return db.collection('orders');
+  if(typeof loggedEmp!=='undefined'&&loggedEmp)return db.collection('orders');
+  if(loggedSeller)return db.collection('orders').where('sellerIds','array-contains',u.uid);
+  return db.collection('orders').where('uid','==',u.uid);
+}
+async function doEmpLogin(){
+  const em=gv('eEmail').toLowerCase().trim(),pw=byId('ePass').value;
+  byId('eErr').classList.add('hidden');
+  if(!em||!pw){se('eErr','❌ Enter email/username and password');return;}
+  try{
+    let email=em;
+    if(!em.includes('@')){const d=await db.collection('empLogins').doc(em).get();if(!d.exists)throw {code:'bad'};email=d.data().email;}
+    await auth.signInWithEmailAndPassword(email,pw);
+    const qs=await db.collection('employees').where('email','==',email).get();
+    const emp=qs.docs.map(d=>d.data())[0];
+    if(!emp){await auth.signOut();throw {code:'bad'};}
+    if(emp.status==='Resigned'){await auth.signOut();se('eErr','❌ This account is no longer active');return;}
+    loggedEmp=emp;
+    const i=EMPS.findIndex(x=>x.id===emp.id);if(i>-1)EMPS[i]=emp;else EMPS.push(emp);
+    listenOrdersRealtime();
+    syncTopBar();
+    const av=byId('empAvEl');
+    if(emp.img){av.innerHTML=`<img src="${emp.img}" style="width:52px;height:52px;object-fit:cover;border-radius:50%">`;}
+    else{av.textContent=emp.name.split(' ').map(w=>w[0]).join('');}
+    byId('empName2').textContent=emp.name;byId('empRole2').textContent=emp.role;
+    showPg('employee');eTab('Orders');
+  }catch(e){
+    se('eErr',e&&e.code==='permission-denied'?'❌ Account not activated yet. Ask admin to reset your password.':'❌ Invalid email/username or password');
+  }
+}
+async function changeEmpPassInline(){
+  const cur=byId('ep_cur').value,nw=byId('ep_new').value,conf=byId('ep_conf').value;
+  byId('epErr').classList.add('hidden');byId('epSuc').classList.add('hidden');
+  if(!cur){se('epErr','Enter current password');return;}
+  if(!nw||nw.length<6){se('epErr','New password must be at least 6 characters');return;}
+  if(nw!==conf){se('epErr','Passwords do not match');return;}
+  try{
+    const u=auth.currentUser;
+    await u.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(u.email,cur));
+    await u.updatePassword(nw);
+    byId('epSuc').textContent='✅ Password changed successfully!';byId('epSuc').classList.remove('hidden');
+    byId('ep_cur').value='';byId('ep_new').value='';byId('ep_conf').value='';
+  }catch(e){se('epErr',(e.code==='auth/wrong-password'||e.code==='auth/invalid-credential')?'Current password is incorrect':'Could not change: '+(e.message||e.code));}
+}
+function changeEmpPass(){changeEmpPassInline();}
+async function saveEmp(){
+  const isAdmin=editEmpId==='ADMIN';
+  const name=gv('em_name'),role=isAdmin?'Administrator':gv('em_role'),email=isAdmin?ADMIN.email:gv('em_email').toLowerCase().trim(),username=isAdmin?ADMIN.username:gv('em_username'),pass=isAdmin?'':byId('em_pass').value,joinDate=gv('em_join');
+  byId('mEmpErr').classList.add('hidden');
+  if(!name){se('mEmpErr','Name required');return;}if(!isAdmin&&!role){se('mEmpErr','Role required');return;}
+  if(!isAdmin&&(!email||!email.includes('@'))){se('mEmpErr','Valid email required');return;}
+  if(!isAdmin&&!username){se('mEmpErr','Username required');return;}
+  if(!isAdmin&&/\s/.test(username)){se('mEmpErr','Username cannot contain spaces');return;}
+  if(!isAdmin&&((!editEmpId&&(!pass||pass.length<6))||(editEmpId&&pass&&pass.length<6))){se('mEmpErr','Password min 6 chars'+(editEmpId?' (leave blank to keep current)':''));return;}
+  if(!joinDate){se('mEmpErr','Joining date required');return;}
+  if(!isAdmin&&!editEmpId&&EMPS.find(x=>x.email.toLowerCase()===email)){se('mEmpErr','Email already in use');return;}
+  if(!isAdmin&&EMPS.find(x=>x.id!==editEmpId&&x.username&&x.username.toLowerCase()===username.toLowerCase())){se('mEmpErr','Username already in use');return;}
+  if(!isAdmin&&ADMIN.username&&ADMIN.username.toLowerCase()===username.toLowerCase()){se('mEmpErr','Username already in use');return;}
+  const shiftDays=[...document.querySelectorAll('.shiftDay:checked')].map(c=>c.value);
+  const empData={name,role,email,username,phone:gv('em_phone'),wa:gv('em_wa'),img:byId('em_img').value,joinDate,resignDate:gv('em_resign'),status:gv('em_resign')?'Resigned':'Active',
+    shiftType:gv('em_shiftType'),shiftStart:gv('em_shiftStart'),shiftEnd:gv('em_shiftEnd'),shiftFrom:gv('em_shiftFrom'),shiftTo:gv('em_shiftTo'),shiftDays,
+    salBase:parseFloat(byId('em_salBase').value||0),salFood:parseFloat(byId('em_salFood').value||0),salTrans:parseFloat(byId('em_salTrans').value||0),salHouse:parseFloat(byId('em_salHouse').value||0),salTotal:parseFloat(byId('em_salTotal').value||0)};
+  try{
+    if(isAdmin){
+      ['email','username','status','resignDate'].forEach(k=>delete empData[k]);
+      Object.assign(ADMIN,empData);toast('✅ Your employment details were updated!');
+    }else if(editEmpId){
+      const emp=EMPS.find(x=>x.id===editEmpId),oldU=emp.username,oldE=(emp.email||'').toLowerCase();
+      if(pass||email!==oldE){
+        if(!firebase.functions)throw {code:'nofn'};
+        const r=await firebase.functions().httpsCallable('adminSetPassword')({email:oldE,password:pass||undefined,newEmail:email!==oldE?email:undefined,create:true});
+        if(r.data&&r.data.uid)emp.uid=r.data.uid;
+      }
+      Object.assign(emp,empData);delete emp.pass;delete emp.needsReset;
+      saveEmpToFirestore(emp);
+      if(emp.uid)await _empRegister(emp,emp.uid);
+      if(oldU&&oldU.toLowerCase()!==username.toLowerCase())db.collection('empLogins').doc(oldU.toLowerCase()).delete().catch(()=>{});
+      toast('✅ Employee updated!');
+    }else{
+      const uid=await _empAuthCreate(email,pass);
+      if(!uid)toast('⚠️ This email already has an account — use Reset Password for this employee');
+      const maxNum=EMPS.reduce((m,e)=>{const n=parseInt((e.id||'E000').slice(1))||0;return n>m?n:m;},0);
+      const newEmp={id:'E'+String(maxNum+1).padStart(3,'0'),...empData,sales:0,orders:0};
+      if(uid)newEmp.uid=uid;else newEmp.needsReset=true;
+      EMPS.push(newEmp);saveEmpToFirestore(newEmp);
+      if(uid)await _empRegister(newEmp,uid);
+      toast('✅ Employee added!');
+    }
+  }catch(e){
+    se('mEmpErr',e.code==='nofn'||/not-found|unavailable|internal/.test(e.code||'')?'Changing password/email of an existing employee needs the adminSetPassword Cloud Function.':(e.code==='auth/email-already-in-use'?'Email already in use':'Failed: '+(e.message||e.code)));
+    return;
+  }
+  cm('mEmp');byId('em_email').readOnly=false;byId('em_username').readOnly=false;byId('em_pass').disabled=false;byId('em_role').disabled=false;renderAdmin(empModalReturnTab);
+}
+function delEmp(eid){
+  if(!confirm('Remove this employee?'))return;
+  const i=EMPS.findIndex(x=>x.id===eid),e=EMPS[i];if(i<0)return;
+  EMPS.splice(i,1);deleteEmpFromFirestore(eid);
+  if(e&&e.uid)db.collection('empUids').doc(e.uid).delete().catch(()=>{});
+  if(e&&e.username)db.collection('empLogins').doc(e.username.toLowerCase()).delete().catch(()=>{});
+  toast('🗑️ Removed');renderAdmin('Employees');
+}
+
+
+// ═══════════════ SECURITY 2: seller private data, safe order tracking, per-coupon documents ═══════════════
+// ── seller private data (payout account) lives in /sellerPrivate/{sellerId}: only that seller + admin can read it
+let SPRIV={},_spUnsub=null;
+function loadSellerPriv(id,cb){
+  db.collection('sellerPrivate').doc(id).get().then(d=>{SPRIV[id]=d.exists?d.data():{};cb&&cb();}).catch(()=>{SPRIV[id]=SPRIV[id]||{};cb&&cb();});
+}
+let _spMig=false;
+async function migrateSellerPrivate(list){
+  if(_spMig||!list.length)return;_spMig=true;
+  for(const s of list){
+    try{
+      await db.collection('sellerPrivate').doc(s.id).set({payoutInfo:s.payoutInfo},{merge:true});
+      SPRIV[s.id]={...(SPRIV[s.id]||{}),payoutInfo:s.payoutInfo};
+      await db.collection('sellers').doc(s.id).update({payoutInfo:firebase.firestore.FieldValue.delete()});
+      delete s.payoutInfo;
+    }catch(e){console.error('seller private migrate',e);}
+  }
+  _spMig=false;
+}
+function adminPayoutHTML(s){
+  const cs=SETTINGS.currencySymbol||'Rs.',f=sellerFinance(s),pi=(SPRIV[s.id]||{}).payoutInfo;
+  return `<div style="font-size:12px;color:#2e7d32">${pi?'<div style="color:#555">🏦 '+_esc(pi)+'</div>':'<div style="color:#c62828">No payout account yet</div>'}Due ${cs} ${f.due.toLocaleString()} <span style="color:#888">(earned ${f.earned.toLocaleString()}, paid ${f.paid.toLocaleString()})</span></div>`;
+}
+
+// ── order tracking: public tracking uses a tiny /orderTrack document (status only, no name/address/phone)
+async function _sha(s){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');}
+const _ph10=p=>String(p||'').replace(/\D/g,'').slice(-10);
+async function writeOrderTrack(o){
+  if(!o||typeof db==='undefined')return;
+  try{
+    await db.collection('orderTrack').doc(o.id).set({id:o.id,uid:o.uid||'',status:o.status||'Pending',payStatus:o.payStatus||'',date:o.date||'',total:o.total||0,ph:await _sha(_ph10(o.phone)+':'+o.id)});
+  }catch(e){console.error('orderTrack',e);}
+}
+const _saveOrder0=saveOrderToFirestore;
+saveOrderToFirestore=function(o){_saveOrder0(o);writeOrderTrack(o);};
+const _updOrder0=updateOrderInFirestore;
+updateOrderInFirestore=function(id,u){
+  _updOrder0(id,u);
+  if(u&&('status' in u||'payStatus' in u)&&(isAdminUser()||(typeof loggedEmp!=='undefined'&&loggedEmp))){
+    const t={};if('status' in u)t.status=u.status;if('payStatus' in u)t.payStatus=u.payStatus;
+    db.collection('orderTrack').doc(id).set(t,{merge:true}).catch(()=>{});
+  }
+};
+async function backfillOrderTrack(){
+  if(!isAdminUser()||!ORDERS.length||localStorage.getItem('kf_ot_v1'))return;
+  localStorage.setItem('kf_ot_v1','1');
+  for(const o of ORDERS.slice())await writeOrderTrack(o);
+  toast('📦 Order tracking secured');
+}
+function _trackHTML(o){
+  const steps=['Pending','Processing','Packed','Shipped','Out for Delivery','Delivered'],icons=['🕐','⚙️','📦','🚚','🛵','✅'],cur=steps.indexOf(o.status);
+  return `<div style="background:#f5f5f5;border-radius:8px;padding:12px;margin-bottom:12px">
+    <div style="font-weight:700;font-size:13px">${_esc(o.id)}${o.customer?' — '+_esc(o.customer):''}</div>
+    <div style="font-size:12px;color:#666">Date: ${_esc(o.date)} | Total: ${SETTINGS.currencySymbol} ${(+o.total||0).toLocaleString()}</div></div>
+  <div class="trackSteps">${steps.map((s,i)=>`<div class="tStep"><div class="tDot ${i<cur?'done':i===cur?'active':''}">${icons[i]}</div><div class="tLabel ${i<cur?'done':i===cur?'active':''}">${s}</div></div>`).join('')}</div>
+  <div style="text-align:center;margin-top:10px;font-size:13px;font-weight:700;color:${o.status==='Delivered'?'#2e7d32':'#ff6f00'}">Status: ${_esc(o.status)}</div>`;
+}
+async function doTrackOrder(){
+  const inp=byId('trackInp'),id=inp?inp.value.trim().toUpperCase():'',res=byId('trackResult');
+  const box=m=>`<div style="color:#c62828;padding:10px;background:#fdecea;border-radius:8px">${m}</div>`;
+  if(!id){res.innerHTML=box('Enter Order ID');return;}
+  const sid=id.startsWith('ORD-')?id:'ORD-'+id;
+  const o=ORDERS.find(x=>x.id===id||x.id===sid);
+  if(o){res.innerHTML=_trackHTML(o);return;}
+  try{
+    const d=await db.collection('orderTrack').doc(sid).get();
+    if(!d.exists){res.innerHTML=box('Order not found. Check the Order ID.');return;}
+    const t=d.data(),prev=byId('trackPhone'),ph=prev?prev.value:'';
+    if(!_ph10(ph)||(await _sha(_ph10(ph)+':'+t.id))!==t.ph){
+      res.innerHTML=(ph?box('Phone number does not match this order.'):'')+`<div style="padding:10px;background:#f5f5f5;border-radius:8px;margin-top:8px;font-size:13px">🔒 For your privacy, enter the phone number used for this order:<div style="display:flex;gap:8px;margin-top:8px"><input id="trackPhone" class="inpf" placeholder="Phone number" value="${_esc(ph)}"><button class="btn red sm" onclick="doTrackOrder()">Track</button></div></div>`;
+      return;
+    }
+    res.innerHTML=_trackHTML({id:t.id,date:t.date,total:t.total,status:t.status});
+  }catch(e){res.innerHTML=box('Order not found. Check the Order ID.');}
+}
+
+// ── coupons: one document each in /coupons, redemptions in /couponUses (no customer e-mails in public data)
+let _cpUses=new Set(),_cpSynced={},_cpUnsub=null;
+const _cpKey=(c,k)=>c.id+'__'+String(k||'').toLowerCase();
+function couponUsedByMe(c,key){return !!key&&_cpUses.has(_cpKey(c,key));}
+async function redeemCouponRemote(c,key){
+  if(key)_cpUses.add(_cpKey(c,key));
+  const u=auth.currentUser;
+  try{
+    if(key)await db.collection('couponUses').doc(_cpKey(c,key)).set({couponId:c.id,key:String(key).toLowerCase(),uid:u?u.uid:'',date:Date.now()});
+    await db.collection('coupons').doc(c.id).update({used:firebase.firestore.FieldValue.increment(1)});
+  }catch(e){console.error('coupon redeem',e);}
+}
+function saveCoupons(){
+  localStorage.setItem('kf_coupons',JSON.stringify(COUPONS));
+  if(typeof db==='undefined'||!auth.currentUser)return;
+  const adm=isAdminUser(),uid=auth.currentUser.uid;
+  COUPONS.forEach(c=>{
+    if(!(adm||(loggedSeller&&c.sellerId===uid)))return;
+    const o={...c};delete o.usedBy;const j=JSON.stringify(o);
+    if(_cpSynced[c.id]!==j){_cpSynced[c.id]=j;db.collection('coupons').doc(c.id).set(o).catch(()=>toast('⚠️ Coupon save failed'));}
+  });
+  Object.keys(_cpSynced).forEach(id=>{
+    if(!COUPONS.find(c=>c.id===id)){delete _cpSynced[id];db.collection('coupons').doc(id).delete().catch(()=>{});}
+  });
+}
+function listenCouponsRealtime(){
+  if(typeof db==='undefined')return;
+  if(_cpUnsub){_cpUnsub();_cpUnsub=null;}
+  _cpUnsub=db.collection('coupons').onSnapshot(sn=>{
+    COUPONS=sn.docs.map(d=>d.data());_cpSynced={};
+    COUPONS.forEach(c=>{const o={...c};delete o.usedBy;_cpSynced[c.id]=JSON.stringify(o);});
+    localStorage.setItem('kf_coupons',JSON.stringify(COUPONS));
+    if(loggedAdmin&&curATab==='Coupons'&&!_typing())renderAdmin('Coupons');
+    if(SELLER_CTX&&curSTab==='Coupons'&&!_typing()&&byId('pg-seller').classList.contains('on'))renderSellerTab();
+  },e=>console.error('coupons listen',e));
+}
+const _applyCoupon0=applyCoupon;
+applyCoupon=function(){
+  const code=((byId('couponInp')||{}).value||'').trim().toUpperCase(),c=COUPONS.find(x=>x.code===code),key=currentCustomerKey();
+  if(!c||!key||_cpUses.has(_cpKey(c,key)))return _applyCoupon0();
+  db.collection('couponUses').doc(_cpKey(c,key)).get().then(d=>{if(d.exists)_cpUses.add(_cpKey(c,key));}).catch(()=>{}).then(()=>_applyCoupon0());
+};
+let _cpMig=false;
+async function migrateCoupons(){
+  if(_cpMig||!isAdminUser())return;_cpMig=true;
+  try{
+    const d=await db.collection('settings').doc('coupons').get();
+    if(!d.exists)return;
+    let arr=[];try{arr=JSON.parse((d.data()||{}).data||'[]');}catch(e){}
+    for(const c of arr){
+      const o={...c},ub=o.usedBy||[];delete o.usedBy;
+      await db.collection('coupons').doc(o.id).set(o);
+      for(const em of ub)await db.collection('couponUses').doc(o.id+'__'+String(em).toLowerCase()).set({couponId:o.id,key:String(em).toLowerCase(),uid:'',date:Date.now()});
+    }
+    await db.collection('settings').doc('coupons').delete();
+    toast('🎟️ Coupons upgraded ('+arr.length+')');
+  }catch(e){console.error('coupon migrate',e);_cpMig=false;}
+}
+
+
+// ═══════════════ SELLER CHAT: real two-way messages (customer <-> seller) ═══════════════
+// seller_chats/{sellerId}/threads/{customerUid} = { sellerId, uid, customerName, messages:[…], unreadSeller }
+let _chatUnsub=null,_inboxUnsub=null,_inboxFor='',_threads=[],_openThread=null,_unreadSeen=0;
+const _tmNow=()=>new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+const _threadRef=(sid,uid)=>db.collection('seller_chats').doc(sid).collection('threads').doc(uid);
+function renderSellerChatHistory(sid,sname){
+  const area=document.getElementById('sellerChatArea');if(!area)return;
+  const msgs=sellerMessages[sid]||[];
+  area.innerHTML=`<div style="display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid #eee;cursor:pointer" onclick="if(_chatUnsub){_chatUnsub();_chatUnsub=null;}renderSellerList();document.getElementById('sellerChatInput').style.display='none'">
+    <span style="color:#1a237e;font-weight:700">←</span>
+    <div style="flex:1"><div style="font-size:13px;font-weight:700">${_esc(sname)}</div><div style="font-size:10px;color:#25d366">🟢 Online</div></div>
+    <button onclick="event.stopPropagation();openWhatsApp()" style="background:#25d366;color:#fff;border:none;padding:3px 8px;border-radius:10px;font-size:10px;cursor:pointer">WA</button>
+  </div>
+  <div id="sellerMsgs" style="padding:8px;display:flex;flex-direction:column;gap:5px;min-height:140px;max-height:190px;overflow-y:auto">
+    ${msgs.length===0?'<div style="text-align:center;color:#999;font-size:12px;margin-top:20px">Send a message to start</div>':msgs.map(m=>`<div class="aiMsg ${m.from==='customer'?'user':'bot'}" style="font-size:12px">${_esc(m.text)}<br><span style="font-size:9px;opacity:.6">${_esc(m.time)}</span></div>`).join('')}
+  </div>`;
+  const el=document.getElementById('sellerMsgs');if(el)el.scrollTop=el.scrollHeight;
+}
+function startSellerChat(sid,sname,sphone){
+  currentSellerChat={id:sid,name:sname,phone:sphone};
+  if(_chatUnsub){_chatUnsub();_chatUnsub=null;}
+  if(!sellerMessages[sid])sellerMessages[sid]=[];
+  const inp=document.getElementById('sellerChatInput');if(inp)inp.style.display='flex';
+  renderSellerChatHistory(sid,sname);
+  const u=auth.currentUser;
+  if(u&&sid!=='admin'){
+    _chatUnsub=_threadRef(sid,u.uid).onSnapshot(d=>{
+      if(d.exists)sellerMessages[sid]=(d.data().messages||[]).map(m=>({from:m.from,text:m.text,time:m.time}));
+      if(currentSellerChat&&currentSellerChat.id===sid)renderSellerChatHistory(sid,sname);
+    },()=>{});
+  }
+}
+function sendSellerMsg(){
+  if(!currentSellerChat)return;
+  const inp=document.getElementById('sellerMsgInp');if(!inp||!inp.value.trim())return;
+  const msg=inp.value.trim().slice(0,500);inp.value='';
+  const sid=currentSellerChat.id,m={from:'customer',text:msg,time:_tmNow(),ts:Date.now()};
+  if(sid==='admin'){   // store support keeps the automatic assistant
+    (sellerMessages[sid]=sellerMessages[sid]||[]).push({from:'customer',text:msg,time:m.time});
+    renderSellerChatHistory(sid,currentSellerChat.name);setTimeout(()=>getSellerAutoReply(msg,sid),1500);return;
+  }
+  const u=auth.currentUser;if(!u){toast('Please try again in a moment');return;}
+  (sellerMessages[sid]=sellerMessages[sid]||[]).push({from:'customer',text:msg,time:m.time});
+  renderSellerChatHistory(sid,currentSellerChat.name);
+  _threadRef(sid,u.uid).set({sellerId:sid,uid:u.uid,customerName:(loggedCust&&loggedCust.name)||'Guest',phone:(loggedCust&&loggedCust.phone)||'',updatedAt:Date.now(),unreadSeller:true,messages:firebase.firestore.FieldValue.arrayUnion(m)},{merge:true}).catch(()=>toast('⚠️ Message not sent'));
+}
+// ── seller inbox ──
+function stopInbox(){if(_inboxUnsub){_inboxUnsub();_inboxUnsub=null;}_inboxFor='';_threads=[];_openThread=null;_unreadSeen=0;}
+function startInbox(){
+  const S=curSeller();if(!S||typeof db==='undefined')return;
+  if(_inboxUnsub){_inboxUnsub();_inboxUnsub=null;}
+  _inboxFor=S.id;
+  _inboxUnsub=db.collection('seller_chats').doc(S.id).collection('threads').onSnapshot(sn=>{
+    _threads=sn.docs.map(d=>d.data()).sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0));
+    const un=_threads.filter(t=>t.unreadSeller).length;
+    if(un>_unreadSeen)toast('💬 New customer message');
+    _unreadSeen=un;
+    const pg=byId('pg-seller');
+    if(pg&&pg.classList.contains('on')&&!_typing())renderSellerTab();
+  },e=>console.error('inbox',e));
+}
+function sMessages(S){
+  if(_openThread){
+    const t=_threads.find(x=>x.uid===_openThread);
+    if(t){
+      return `<div class="dtitle">💬 ${_esc(t.customerName||'Customer')}</div>
+      <div style="margin-bottom:10px"><button class="btn gray sm" onclick="_openThread=null;renderSellerTab()">← All messages</button> <span style="font-size:12px;color:#666">${_esc(t.phone||'')}</span></div>
+      <div class="panel" style="padding:12px"><div id="sThreadBox" style="display:flex;flex-direction:column;gap:6px;max-height:380px;overflow-y:auto">
+      ${(t.messages||[]).map(m=>`<div style="align-self:${m.from==='seller'?'flex-end':'flex-start'};background:${m.from==='seller'?'#e8eaf6':'#f5f5f5'};padding:7px 11px;border-radius:10px;max-width:80%;font-size:13px">${_esc(m.text)}<div style="font-size:10px;color:#888">${_esc(m.time)}</div></div>`).join('')}
+      </div><div style="display:flex;gap:8px;margin-top:10px"><input class="inpf" id="sReplyInp" placeholder="Type your reply…" onkeydown="if(event.key==='Enter')sSendReply()"><button class="btn red" onclick="sSendReply()">Send</button></div></div>`;
+    }
+    _openThread=null;
+  }
+  return `<div class="dtitle">💬 Customer messages (${_threads.length})</div>
+  ${_threads.map(t=>{const last=(t.messages||[]).slice(-1)[0]||{};return `<div class="panel" style="padding:12px;margin-bottom:8px;cursor:pointer;border-left:4px solid ${t.unreadSeller?'#ff6f00':'#ddd'}" onclick="sOpenThread('${_esc(t.uid)}')">
+    <div style="display:flex;justify-content:space-between"><b>${_esc(t.customerName||'Customer')}</b>${t.unreadSeller?'<span class="pill" style="background:#fff3e0;color:#e65100">New</span>':''}</div>
+    <div style="font-size:12px;color:#666;margin-top:3px">${_esc(String(last.text||'').slice(0,90))}</div></div>`;}).join('')||'<div class="panel" style="padding:24px;text-align:center;color:#999">No messages yet. Customers can message you from the chat button on the store.</div>'}`;
+}
+function sOpenThread(uid){
+  const S=curSeller();_openThread=uid;
+  if(S)_threadRef(S.id,uid).set({unreadSeller:false},{merge:true}).catch(()=>{});
+  renderSellerTab();setTimeout(()=>{const b=byId('sThreadBox');if(b)b.scrollTop=b.scrollHeight;},50);
+}
+function sSendReply(){
+  const S=curSeller(),inp=byId('sReplyInp');if(!S||!inp||!inp.value.trim()||!_openThread)return;
+  const m={from:'seller',text:inp.value.trim().slice(0,500),time:_tmNow(),ts:Date.now()};inp.value='';
+  _threadRef(S.id,_openThread).set({updatedAt:Date.now(),unreadSeller:false,messages:firebase.firestore.FieldValue.arrayUnion(m)},{merge:true}).catch(()=>toast('⚠️ Reply not sent'));
+}
+
+// ═══════════════ one-time repair of old orders (sellerIds / uid) ═══════════════
+let _bfStart=0;
+async function backfillOrderFields(){
+  if(!isAdminUser()||!ORDERS.length||!PRODS.length||localStorage.getItem('kf_ord_v2'))return;
+  if(!_bfStart){_bfStart=Date.now();return;}
+  if(Date.now()-_bfStart<8000)return;           // wait until customers & products have loaded
+  localStorage.setItem('kf_ord_v2','1');let n=0;
+  for(const o of ORDERS.slice()){
+    const upd={};
+    if(!Array.isArray(o.sellerIds))upd.sellerIds=[...new Set((o.items||[]).map(it=>{const p=PRODS.find(x=>x.id==it.pid);return p&&p.sellerId;}).filter(Boolean))];
+    if(!o.uid&&o.email){const c=CUSTS.find(c=>c.email&&String(c.email).toLowerCase()===String(o.email).toLowerCase()&&String(c.id).length>=20);if(c)upd.uid=c.id;}
+    if(Object.keys(upd).length){try{await db.collection('orders').doc(o.id).update(upd);Object.assign(o,upd);n++;}catch(e){console.error('order repair',o.id,e);}}
+  }
+  if(n)toast('🧾 '+n+' old orders repaired');
+}
+
+</script>
 </body>
 </html>
