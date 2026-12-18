@@ -326,7 +326,7 @@ img{max-width:100%}
 </head>
 <body>
 <div id="topBar">
-  <span>📍 Delivery: Shuklagandaki Municipality, Tanahun &nbsp;|&nbsp; Free Delivery over Rs. 5,000 &nbsp;|&nbsp; Click &amp; Collect Available</span>
+  <span>📍 Delivery: All over Nepal &nbsp;|&nbsp; Free Delivery over Rs. 5,000 &nbsp;|&nbsp; Click &amp; Collect Available</span>
   <span style="display:flex;gap:8px">
     </span>
 </div>
@@ -465,6 +465,7 @@ img{max-width:100%}
       <button onclick="shareInvoiceWhatsApp(lastOrderId)" class="btn green" style="padding:11px 30px;font-size:14px">📱 Share via WhatsApp</button>
       <button onclick="shareInvoiceEmail(lastOrderId)" class="btn" style="padding:11px 30px;font-size:14px;background:#0066cc;color:#fff">📧 Email Invoice</button>
       <button onclick="shareInvoiceLink(lastOrderId)" class="btn" style="padding:11px 30px;font-size:14px;background:#ff6f00;color:#fff">🔗 Copy Link</button>
+      <button onclick="custCancelOrder(lastOrderId)" class="btn" style="padding:11px 30px;font-size:14px;background:#c62828;color:#fff">🚫 Cancel Order (ordered by mistake)</button>
     </div>
   </div>
 </div>
@@ -756,8 +757,20 @@ img{max-width:100%}
       </div>
     </div>
 
-    <div class="mfield"><label>Ward No. * (Shuklagandaki Municipality)</label><input id="coWard" type="number" min="1" placeholder="e.g. 5"></div>
-    <div class="mfield"><label>Tole / Landmark *</label><textarea id="coAddr" placeholder="Tole, nearest landmark"></textarea></div>
+    <div class="mfield"><label>🚚 Order Type *</label>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+        <button type="button" id="dl_home" onclick="setDelivery('Home Delivery')" style="padding:10px;border-radius:8px;font-size:13px;font-weight:700;cursor:pointer">🚚 Home Delivery</button>
+        <button type="button" id="dl_pick" onclick="setDelivery('Store Pickup')" style="padding:10px;border-radius:8px;font-size:13px;font-weight:700;cursor:pointer">🏬 Store Pickup</button>
+      </div>
+      <input type="hidden" id="coDeliv" value="Home Delivery">
+    </div>
+    <div id="locBlock">
+      <div class="mfield"><label>District *</label><select id="coDist" onchange="locDist()" style="width:100%;padding:9px 10px;border:1px solid #ddd;border-radius:6px;font-size:13px;background:#fff"></select></div>
+      <div class="mfield"><label>Municipality / Rural Municipality *</label><select id="coMuni" onchange="locMuni()" style="width:100%;padding:9px 10px;border:1px solid #ddd;border-radius:6px;font-size:13px;background:#fff"></select></div>
+      <div class="mfield"><label>Ward No. *</label><select id="coWardSel" style="width:100%;padding:9px 10px;border:1px solid #ddd;border-radius:6px;font-size:13px;background:#fff"></select></div>
+      <div class="mfield"><label>Tole / Landmark</label><textarea id="coAddr" placeholder="Tole, nearest landmark"></textarea></div>
+    </div>
+    <div id="pickNote" style="display:none;background:#e8f5e9;border:1px solid #a5d6a7;border-radius:8px;padding:10px;margin-bottom:10px;font-size:12px;color:#2e7d32">🏬 Pick up your order from the seller's store. No delivery charge. <strong>Pay Later</strong> is available for store pickup.</div>
     <div id="coTotal" style="background:#f9f9f9;border-radius:6px;padding:10px;margin-bottom:12px;font-size:13px"></div>
     <div id="coErr" class="merr hidden"></div>
     <button class="mbtn red" onclick="placeOrder()" style="font-size:15px;padding:13px">✅ Place Order</button>
@@ -1911,9 +1924,15 @@ function formatExpiry(inp){
   inp.value=v;
 }
 
-function placeOrder(){
-  if(!gv('coWard')){se('coErr','📍 Ward number zaruri hai (Shuklagandaki)');return;}
-  const name=gv('coName'),email=gv('coEmail'),addr='Shuklagandaki-'+gv('coWard')+', '+gv('coAddr'),phoneNum=gv('coPhone'),cc=gv('coCC')||'+977';
+async function placeOrder(){
+  const deliv=gv('coDeliv')||'Home Delivery',pickup=deliv==='Store Pickup';
+  let addr='Store Pickup';
+  if(!pickup){
+    const dd=gv('coDist'),mm=gv('coMuni'),ww=gv('coWardSel');
+    if(!dd||!mm||!ww){se('coErr','📍 District, Municipality aur Ward select karo');byId('coErr').classList.remove('hidden');return;}
+    addr=mm+', Ward '+ww+', '+dd+(gv('coAddr')?' — '+gv('coAddr'):'');
+  }
+  const name=gv('coName'),email=gv('coEmail'),phoneNum=gv('coPhone'),cc=gv('coCC')||'+977';
   const phone=phoneNum?`${cc} ${phoneNum}`.trim():'';
   const errEl=byId('coErr');
   errEl.classList.add('hidden');
@@ -1922,6 +1941,7 @@ function placeOrder(){
   if(email&&!email.includes('@')){se('coErr','Please enter a valid email');errEl.classList.remove('hidden');return;}
 
   const pay=byId('coPay')?.value||'Cash on Delivery';
+  if(pay==='PayLater'&&!pickup){se('coErr','⏰ Pay Later sirf Store Pickup ke liye available hai');errEl.classList.remove('hidden');return;}
 
   // Card validation
   if(pay==='Credit/Debit Card'){
@@ -1965,9 +1985,11 @@ function placeOrder(){
     if(c.minOrder&&sub<c.minOrder){se('coErr','⚠️ Minimum order of '+SETTINGS.currencySymbol+' '+c.minOrder.toLocaleString()+' required for this coupon.');errEl.classList.remove('hidden');return;}
   }
 
+  if(window._plc)return;window._plc=1;
+  const oid=await nextInvoiceNo(ent);
+  window._plc=0;
   ent.forEach(([pid,qty])=>{const p=PRODS.find(x=>x.id==pid);if(p)p.stock=Math.max(0,p.stock-qty);});
-  const ship=sub>=SETTINGS.freeDelivery?0:SETTINGS.stdDelivery,vat=Math.round(sub*SETTINGS.vat/100);
-  const oid='ORD-'+Array.from(crypto.getRandomValues(new Uint8Array(5))).map(b=>b.toString(36).padStart(2,'0')).join('').toUpperCase();
+  const ship=pickup?0:sub>=SETTINGS.freeDelivery?0:SETTINGS.stdDelivery,vat=Math.round(sub*SETTINGS.vat/100);
   const couponDisc=typeof getCouponDiscount==='function'?getCouponDiscount(sub):0;
   const finalTotal=Math.max(0,sub+ship+vat-couponDisc);
 
@@ -2001,7 +2023,7 @@ function placeOrder(){
     couponCode:appliedCoupon?appliedCoupon.code:'',couponDisc,
     status:'Pending',
     payStatus,
-    date:localDateStr(),address:addr,pay:payInfo,note:'',cancelReq:null,advAmt:0,
+    date:localDateStr(),address:addr,pay:payInfo,note:'',cancelReq:null,delivery:deliv,storeName:primaryStoreName(ent),advAmt:0,
     installments:null,instMonths:0};
   ORDERS.unshift(newOrder);
   saveOrderToFirestore(newOrder);
@@ -2404,7 +2426,8 @@ function invoiceHTML(oid){
   ${logoUrl?`<div style="text-align:center;margin-bottom:10px"><img src="${logoUrl}" style="width:64px;height:64px;object-fit:contain;border-radius:6px"></div>`:''}
   <div class="ihead">
     <div>
-      <h1>${SETTINGS.storeName}</h1>
+      <h1>${siteName()}</h1>
+      <div style="font-size:14px;font-weight:700;color:#444;margin-bottom:4px">🏬 ${orderStoreName(o)}</div>
       ${pan?`<div style="font-size:12px;font-weight:800;color:#c62828;margin-bottom:4px">PAN: ${pan}</div>`:''}
       <div class="meta">${SETTINGS.email} &nbsp;·&nbsp; ${SETTINGS.phone}</div>
     </div>
@@ -2429,7 +2452,7 @@ function invoiceHTML(oid){
   <div class="foot">
     <img src="https://api.qrserver.com/v1/create-qr-code/?size=90x90&data=${encodeURIComponent(trackUrl)}" width="70" height="70" style="display:block;margin:0 auto 4px">
     <div style="margin-bottom:6px">Scan to track this order</div>
-    This is a computer-generated invoice and does not require a signature.<br>Thank you for shopping with ${SETTINGS.storeName}!
+    This is a computer-generated invoice and does not require a signature.<br>Thank you for shopping with ${siteName()}!
   </div>
   </body></html>`;
 }
@@ -2746,7 +2769,7 @@ function pRows(q){
 function filterPT(q){const el=byId('prodTB');if(el)el.innerHTML=pRows(q.toLowerCase());}
 
 function renderAdminOrders(el){
-  el.innerHTML=`<div class="dtitle">📋 Orders (${ORDERS.length})</div>
+  el.innerHTML=`<div class="dtitle">📋 Orders (${ORDERS.length}) <button class="btn sm" style="background:#b71c1c;color:#fff;margin-left:10px" onclick="adminDeleteAllOrders()">🗑️ Delete All Orders</button></div>
   <div class="searchRow">
     <input class="inpf" id="ordSearch" placeholder="🔍 Search by Order ID or customer name..." oninput="filterOrds(this.value)" style="max-width:400px">
     <select id="ordStatusFilter" onchange="filterOrds(byId('ordSearch')?.value||'')" class="inpf" style="max-width:160px">
@@ -2780,6 +2803,7 @@ function ordRows(ords){
       <button class="btn sm" style="margin-top:4px;display:block;background:#0066cc;color:#fff" onclick="shareInvoiceEmail('${o.id}')">📧 Email</button>
       <button class="btn sm" style="margin-top:4px;display:block;background:#ff6f00;color:#fff" onclick="shareInvoiceLink('${o.id}')">🔗 Link</button>
       <button class="btn sm" style="margin-top:4px;display:block;background:#6a1b9a;color:#fff" onclick="openEditCustomer('${o.id}')">✏️ Edit Info</button>
+      <button class="btn sm" style="margin-top:4px;display:block;background:#b71c1c;color:#fff" onclick="adminDeleteOrder('${o.id}')">🗑️ Delete</button>
       ${o.cancelReq?`<br><button class="btn red sm" style="margin-top:4px" onclick="approveCancelAdmin('${o.id}')">Approve Cancel</button>`:''}
     </td></tr>`).join('');
 }
@@ -4472,7 +4496,7 @@ function doTrackOrder(){
   const id=inp?inp.value.trim().toUpperCase():'';
   const res=document.getElementById('trackResult');
   if(!id){res.innerHTML='<div style="color:#c62828;padding:10px;background:#fdecea;border-radius:8px">Enter Order ID</div>';return;}
-  const searchId=id.startsWith('ORD-')?id:'ORD-'+id;
+  const searchId=ordAlt(id);
   const o=ORDERS.find(x=>x.id===id||x.id===searchId);
   if(!o){const NF='<div style="color:#c62828;padding:10px;background:#fdecea;border-radius:8px">Order not found. Check the Order ID.</div>';
     db.collection('orders').doc(searchId).get().then(d=>{if(d.exists){ORDERS.push(d.data());doTrackOrder();}else res.innerHTML=NF;}).catch(()=>{res.innerHTML=NF;});return;}
@@ -5025,7 +5049,7 @@ function routeAIIntent(msg){
   if(aiPendingTrackOrder){
     aiPendingTrackOrder=false;
     const raw=msg.toUpperCase().replace(/[^A-Z0-9-]/g,'');
-    const searchId=raw.startsWith('ORD-')?raw:'ORD-'+raw;
+    const searchId=ordAlt(raw);
     const o=ORDERS.find(x=>x.id===raw||x.id===searchId);
     if(o)addAIMsg(aiOrderStatusText(o),'bot');
     else addAIMsg(`⚠️ Sorry, I couldn't find an order with ID "${msg}". Please double-check and try again (e.g. ORD-1).`,'bot');
@@ -5034,10 +5058,10 @@ function routeAIIntent(msg){
 
   // Order tracking intent
   if(/track|order status|my order|mero order|order kaha/i.test(m)){
-    const idMatch=msg.match(/ORD-\d+/i)||msg.match(/\b\d{1,6}\b/);
+    const idMatch=msg.match(/ORD-\d+/i)||msg.match(/\b[A-Za-z]{2}\d{2,6}\b/)||msg.match(/\b\d{1,6}\b/);
     if(idMatch){
       const raw=idMatch[0].toUpperCase();
-      const searchId=raw.startsWith('ORD-')?raw:'ORD-'+raw;
+      const searchId=ordAlt(raw);
       const o=ORDERS.find(x=>x.id===raw||x.id===searchId);
       if(o){addAIMsg(aiOrderStatusText(o),'bot');return true;}
     }
@@ -6370,7 +6394,7 @@ async function doTrackOrder(){
   const inp=byId('trackInp'),id=inp?inp.value.trim().toUpperCase():'',res=byId('trackResult');
   const box=m=>`<div style="color:#c62828;padding:10px;background:#fdecea;border-radius:8px">${m}</div>`;
   if(!id){res.innerHTML=box('Enter Order ID');return;}
-  const sid=id.startsWith('ORD-')?id:'ORD-'+id;
+  const sid=ordAlt(id);
   const o=ORDERS.find(x=>x.id===id||x.id===sid);
   if(o){res.innerHTML=_trackHTML(o);return;}
   try{
@@ -6550,6 +6574,119 @@ async function backfillOrderFields(){
   if(n)toast('🧾 '+n+' old orders repaired');
 }
 
+</script>
+<script>
+// ═══════════ NEPAL LOCATION + STORE INVOICE NO. + DELETE/CANCEL (added) ═══════════
+const NEPAL_LOC={"Achham":[["Bannigadi Jayagad Rural Municipality",6],["Chaurpati Rural Municipality",7],["Dhakari Rural Municipality",8],["Kamalbazar Municipality",10],["Mangalsen Municipality",14],["Mellekh Rural Municipality",8],["Panchadewal Binayak Municipality",9],["Ramaroshan Rural Municipality",7],["Sanphebagar Municipality",14],["Turmakhand Rural Municipality",8]],"Arghakhanchi":[["Bhumikasthan Municipality",10],["Chhatradev Rural Municipality",8],["Malarani Rural Municipality",9],["Panini Rural Municipality",8],["Sandhikharka Municipality",12],["Sitganga Municipality",14]],"Baglung":[["Badigad Rural Municipality",10],["Baglung Municipality",14],["Bareng Rural Municipality",5],["Dhorpatan Municipality",9],["Galkot Municipality",11],["Jaimini Municipality",10],["Kathekhola Rural Municipality",8],["Nisikhola Rural Municipality",7],["Taman Khola Rural Municipality",6],["Tarakhola Rural Municipality",5]],"Baitadi":[["Dasharathchand Municipality",11],["Dilasaini Rural Municipality",7],["Dogadakedar Rural Municipality",8],["Melauli Municipality",9],["Pancheshwar Rural Municipality",6],["Patan Municipality",10],["Purchaudi Municipality",10],["Shivanath Rural Municipality",6],["Sigas Rural Municipality",9],["Sunarya Rural Municipality",8]],"Bajhang":[["Bithadchir Rural Municipality",9],["Bungal Municipality",11],["Chhabis Pathibhera Rural Municipality",7],["Durgathali Rural Municipality",7],["Jaya Prithvi Municipality",11],["Kedarsyu Rural Municipality",9],["Khaptadchhanna Rural Municipality",7],["Masta Rural Municipality",7],["Saipal Rural Municipality",5],["Surma Rural Municipality",5],["Talkot Rural Municipality",7],["Thalara Rural Municipality",9]],"Bajura":[["Badimalika Municipality",9],["Budhiganga Municipality",10],["Budhinanda Municipality",10],["Gaumul Rural Municipality",6],["Himali Rural Municipality",7],["Jagannath Rural Municipality",6],["Khaptad Chhededaha Rural Municipality",7],["Swamikartik Khapar Rural Municipality",5],["Triveni Municipality",9]],"Banke":[["Baijanath Rural Municipality",8],["Duduwa Rural Municipality",6],["Janaki Rural Municipality",6],["Khajura Rural Municipality",8],["Kohalpur Municipality",15],["Narainapur Rural Municipality",6],["Nepalgunj Sub-Metropolitan City",23],["Rapti Sonari Rural Municipality",9]],"Bara":[["Adarsha Kotwal Rural Municipality",8],["Baragadhi Rural Municipality",6],["Bishrampur Rural Municipality",5],["Devtal Rural Municipality",7],["Jitpur Simara Sub-Metropolitan City",24],["Kalaiya Sub-Metropolitan City",27],["Karaiyamai Rural Municipality",8],["Kolhabi Municipality",11],["Mahagadhimai Municipality",11],["Nijgadh Municipality",13],["Pacharauta Municipality",9],["Parwanipur Rural Municipality",5],["Pheta Rural Municipality",7],["Prasauni Rural Municipality",7],["Simraungadh Municipality",11],["Suwarna Rural Municipality",8]],"Bardiya":[["Badhaiyatal Rural Municipality",9],["Bansgadhi Municipality",9],["Barbardiya Municipality",11],["Geruwa Rural Municipality",6],["Gulariya Municipality",12],["Madhuwan Municipality",9],["Rajapur Municipality",10],["Thakurbaba Municipality",9]],"Bhaktapur":[["Bhaktapur Municipality",10],["Changunarayan Municipality",9],["Madhyapur Thimi Municipality",9],["Suryabinayak Municipality",10]],"Bhojpur":[["Amchok Rural Municipality",10],["Arun Rural Municipality",7],["Bhojpur Municipality",12],["Hatuwagadhi Rural Municipality",9],["Pauwadungma Rural Municipality",6],["Ramprasad Rai Rural Municipality",8],["Salpasilichho Rural Municipality",6],["Shadanand Municipality",14],["Tyamke Maiyunm Rural Municipality",9]],"Chitwan":[["Bharatpur Metropolitan City",29],["Ichchhakamana Rural Municipality",7],["Kalika Municipality",11],["Khairhani Municipality",13],["Madi Municipality",9],["Rapti Municipality",13],["Ratnanagar Municipality",16]],"Dadeldhura":[["Aalitaal Rural Municipality",8],["Ajaymeru Rural Municipality",6],["Amargadhi Municipality",11],["Bhageshwar Rural Municipality",5],["Ganyapadhura Rural Municipality",5],["Navadurga Rural Municipality",5],["Parshuram Municipality",12]],"Dailekh":[["Aathabis Municipality",9],["Bhagawatimai Rural Municipality",7],["Bhairabi Rural Municipality",7],["Chamunda Bindrasaini Municipality",9],["Dullu Municipality",13],["Dungeshwar Rural Municipality",6],["Gurans Rural Municipality",8],["Mahabu Rural Municipality",6],["Narayan Municipality",11],["Naumule Rural Municipality",8],["Thantikandh Rural Municipality",6]],"Dang":[["Babai Rural Municipality",7],["Banglachuli Rural Municipality",8],["Dangisharan Rural Municipality",7],["Gadhawa Rural Municipality",8],["Ghorahi Sub-Metropolitan City",19],["Lamahi Municipality",9],["Rajpur Rural Municipality",7],["Rapti Rural Municipality",9],["Shantinagar Rural Municipality",7],["Tulsipur Sub-Metropolitan City",19]],"Darchula":[["Apihimal Rural Municipality",6],["Byans Rural Municipality",6],["Duhun Rural Municipality",5],["Lekam Rural Municipality",6],["Mahakali Municipality",9],["Malikarjun Rural Municipality",8],["Marma Rural Municipality",6],["Naugad Rural Municipality",6],["Shailyashikhar Municipality",9]],"Dhading":[["Benighat Rorang Rural Municipality",10],["Dhunibeshi Municipality",9],["Gajuri Rural Municipality",8],["Galchhi Rural Municipality",8],["Gangajamuna Rural Municipality",7],["Jwalamukhi Rural Municipality",7],["Khaniyabas Rural Municipality",5],["Netrawati Dabjong Rural Municipality",5],["Nilkantha Municipality",14],["Rubi Valley Rural Municipality",6],["Siddhalek Rural Municipality",7],["Thakre Rural Municipality",11],["Tripurasundari Rural Municipality",7]],"Dhankuta":[["Chaubise Rural Municipality",8],["Chhathar Jorpati Rural Municipality",6],["Dhankuta Municipality",10],["Mahalaxmi Municipality",9],["Pakhribas Municipality",10],["Sahidbhumi Rural Municipality",7],["Sangurigadhi Rural Municipality",10]],"Dhanusha":[["Aurahi Rural Municipality",6],["Bateshwar Rural Municipality",5],["Bideha Municipality",9],["Chhireshwarnath Municipality",10],["Dhanauji Rural Municipality",5],["Dhanusadham Municipality",9],["Ganeshman Charnath Municipality",11],["Hansapur Municipality",9],["Janaknandani Rural Municipality",6],["Janakpurdham Sub-Metropolitan City",25],["Kamal Municipality",9],["Lakshminiya Rural Municipality",7],["Mithila Bihari Municipality",10],["Mithila Municipality",11],["Mukhiyapatti Musaharmiya Rural Municipality",6],["Nagarain Municipality",9],["Sabaila Municipality",13],["Sahidnagar Municipality",9]],"Dolakha":[["Baiteshwor Rural Municipality",8],["Bhimeshwar Municipality",9],["Bigu Rural Municipality",8],["Gaurishankar Rural Municipality",9],["Jiri Municipality",9],["Kalinchok Rural Municipality",9],["Melung Rural Municipality",7],["Shailung Rural Municipality",8],["Tamakoshi Rural Municipality",7]],"Dolpa":[["Chharka Tangsong Rural Municipality",6],["Dolpo Buddha Rural Municipality",6],["Jagadulla Rural Municipality",6],["Kaike Rural Municipality",7],["Mudkechula Rural Municipality",9],["She Phoksundo Rural Municipality",9],["Thuli Bheri Municipality",11],["Tripurasundari Municipality",11]],"Doti":[["Aadarsha Rural Municipality",7],["Badikedar Rural Municipality",5],["Bogatan-Phudsil Rural Municipality",7],["Dipayal Silgadhi Municipality",9],["Jorayal Rural Municipality",6],["K.I. Singh Rural Municipality",7],["Purbichauki Rural Municipality",7],["Sayal Rural Municipality",6],["Shikhar Municipality",11]],"Gorkha":[["Aarughat Rural Municipality",10],["Ajirkot Rural Municipality",5],["Barpak Sulikot Rural Municipality",8],["Bhimsen Thapa Rural Municipality",8],["Chumanubri Rural Municipality",7],["Dharche Rural Municipality",7],["Gandaki Rural Municipality",8],["Gorkha Municipality",14],["Palungtar Municipality",10],["Sahid Lakhan Rural Municipality",9],["Siranchok Rural Municipality",8]],"Gulmi":[["Chandrakot Rural Municipality",8],["Chhatrakot Rural Municipality",6],["Dhurkot Rural Municipality",7],["Gulmi Darbar Rural Municipality",7],["Isma Rural Municipality",6],["Kaligandaki Rural Municipality",7],["Madane Rural Municipality",7],["Malika Rural Municipality",8],["Musikot Municipality",9],["Resunga Municipality",14],["Rurukshetra Rural Municipality",6],["Satyawati Rural Municipality",8]],"Humla":[["Adanchuli Rural Municipality",6],["Chankheli Rural Municipality",6],["Kharpunath Rural Municipality",5],["Namkha Rural Municipality",6],["Sarkegad Rural Municipality",8],["Simkot Rural Municipality",8],["Tajakot Rural Municipality",5]],"Ilam":[["Chulachuli Rural Municipality",6],["Deumai Municipality",9],["Ilam Municipality",12],["Mai Jogmai Rural Municipality",6],["Mai Municipality",10],["Mangsebung Rural Municipality",6],["Phakphokthum Rural Municipality",7],["Rong Rural Municipality",6],["Sandakpur Rural Municipality",5],["Suryodaya Municipality",14]],"Jajarkot":[["Barekot Rural Municipality",9],["Bheri Municipality",13],["Chhedagad Municipality",13],["Junichande Rural Municipality",11],["Kuse Rural Municipality",9],["Nalgad Municipality",13],["Shivalaya Rural Municipality",9]],"Jhapa":[["Arjundhara Municipality",11],["Barhadashi Rural Municipality",7],["Bhadrapur Municipality",10],["Birtamod Municipality",10],["Buddhashanti Rural Municipality",7],["Damak Municipality",10],["Gauradaha Municipality",9],["Gaurigunj Rural Municipality",6],["Haldibari Rural Municipality",5],["Jhapa Rural Municipality",7],["Kachankawal Rural Municipality",7],["Kamal Rural Municipality",7],["Kankai Municipality",9],["Mechinagar Municipality",15],["Shivasatakshi Municipality",11]],"Jumla":[["Chandannath Municipality",10],["Guthichaur Rural Municipality",5],["Hima Rural Municipality",7],["Kankasundari Rural Municipality",8],["Patarasi Rural Municipality",7],["Sinja Rural Municipality",6],["Tatopani Rural Municipality",8],["Tila Rural Municipality",9]],"Kailali":[["Bardagoriya Rural Municipality",6],["Bhajani Municipality",9],["Chure Rural Municipality",6],["Dhangadhi Sub-Metropolitan City",19],["Gauriganga Municipality",11],["Ghodaghodi Municipality",12],["Godawari Municipality",12],["Janaki Rural Municipality",9],["Joshipur Rural Municipality",7],["Kailari Rural Municipality",9],["Lamki Chuha Municipality",10],["Mohanyal Rural Municipality",7],["Tikapur Municipality",9]],"Kalikot":[["Khandachakra Municipality",11],["Mahawai Rural Municipality",7],["Naraharinath Rural Municipality",9],["Pachaljharana Rural Municipality",9],["Palata Rural Municipality",9],["Raskot Municipality",9],["Sanni Triveni Rural Municipality",9],["Subha Kalika Rural Municipality",8],["Tilagufa Municipality",11]],"Kanchanpur":[["Bedkot Municipality",10],["Belauri Municipality",10],["Beldandi Rural Municipality",5],["Bhimdatta Municipality",19],["Dodhara Chandani Municipality",10],["Krishnapur Municipality",9],["Laljhadi Rural Municipality",6],["Punarbas Municipality",11],["Shuklaphanta Municipality",12]],"Kapilvastu":[["Banganga Municipality",11],["Bijaynagar Rural Municipality",7],["Buddhabhumi Municipality",10],["Kapilvastu Municipality",12],["Krishnanagar Municipality",12],["Maharajganj Municipality",11],["Mayadevi Rural Municipality",8],["Shivaraj Municipality",11],["Suddhodhan Rural Municipality",6],["Yashodhara Rural Municipality",8]],"Kaski":[["Annapurna Rural Municipality",11],["Machhapuchchhre Rural Municipality",9],["Madi Rural Municipality",12],["Pokhara Metropolitan City",33],["Rupa Rural Municipality",7]],"Kathmandu":[["Budhanilkantha Municipality",13],["Chandragiri Municipality",15],["Dakshinkali Municipality",9],["Gokarneshwar Municipality",9],["Kageshwari-Manohara Municipality",9],["Kathmandu Metropolitan City",32],["Kirtipur Municipality",10],["Nagarjun Municipality",10],["Shankharapur Municipality",9],["Tarakeshwar Municipality",11],["Tokha Municipality",11]],"Kavrepalanchok":[["Banepa Municipality",14],["Bethanchok Rural Municipality",6],["Bhumlu Rural Municipality",10],["Chaurideurali Rural Municipality",9],["Dhulikhel Municipality",12],["Khanikhola Rural Municipality",7],["Mahabharat Rural Municipality",8],["Mandandeupur Municipality",12],["Namobuddha Municipality",11],["Panauti Municipality",12],["Panchkhal Municipality",13],["Roshi Rural Municipality",12],["Temal Rural Municipality",9]],"Khotang":[["Aiselukharka Rural Municipality",7],["Barahapokhari Rural Municipality",6],["Diktel Rupakot Majhuwagadhi Municipality",15],["Diprung Chuichumma Rural Municipality",7],["Halesi Tuwachung Municipality",11],["Jantedhunga Rural Municipality",6],["Kepilasgadhi Rural Municipality",7],["Khotehang Rural Municipality",9],["Rawabesi Rural Municipality",6],["Sakela Rural Municipality",5]],"Lalitpur":[["Bagmati Rural Municipality",7],["Godawari Municipality",14],["Konjyosom Rural Municipality",5],["Lalitpur Metropolitan City",29],["Mahalaxmi Municipality",10],["Mahankal Rural Municipality",6]],"Lamjung":[["Besisahar Municipality",11],["Dordi Rural Municipality",9],["Dudhpokhari Rural Municipality",6],["Kwhlosothar Rural Municipality",9],["Madhyanepal Municipality",10],["Marsyangdi Rural Municipality",9],["Rainas Municipality",10],["Sundarbazar Municipality",11]],"Mahottari":[["Aurahi Municipality",9],["Balawa Municipality",11],["Bardibas Municipality",14],["Bhangaha Municipality",9],["Ekdara Rural Municipality",6],["Gaushala Municipality",12],["Jaleshwar Municipality",12],["Loharpatti Municipality",9],["Mahottari Rural Municipality",6],["Manara Shiswa Municipality",10],["Matihani Municipality",9],["Pipara Rural Municipality",7],["Ramgopalpur Municipality",9],["Samsi Rural Municipality",7],["Sonama Rural Municipality",8]],"Makwanpur":[["Bagmati Rural Municipality",9],["Bakaiya Rural Municipality",12],["Bhimphedi Rural Municipality",9],["Hetauda Sub-Metropolitan City",19],["Indrasarowar Rural Municipality",5],["Kailash Rural Municipality",10],["Makwanpurgadhi Rural Municipality",8],["Manahari Rural Municipality",9],["Raksirang Rural Municipality",9],["Thaha Municipality",12]],"Manang":[["Chame Rural Municipality",5],["Narpa Bhumi Rural Municipality",5],["Nashong Rural Municipality",9],["Nason Rural Municipality",9]],"Morang":[["Belbari Municipality",11],["Biratnagar Metropolitan City",19],["Budhiganga Rural Municipality",7],["Dhanpalthan Rural Municipality",7],["Gramthan Rural Municipality",7],["Jahada Rural Municipality",7],["Kanepokhari Rural Municipality",7],["Katahari Rural Municipality",7],["Kerabari Rural Municipality",10],["Letang Municipality",9],["Miklajung Rural Municipality",9],["Pathari Shanishchare Municipality",10],["Rangeli Municipality",9],["Ratuwamai Municipality",10],["Sunawarshi Municipality",9],["Sundarharaicha Municipality",12],["Urlabari Municipality",9]],"Mugu":[["Chhayanath Rara Municipality",14],["Khatyad Rural Municipality",11],["Mugum Karmarong Rural Municipality",9],["Soru Rural Municipality",11]],"Mustang":[["Baragung Muktichhetra Rural Municipality",5],["Gharapjhong Rural Municipality",5],["Lo-Ghekar Damodarkunda Rural Municipality",5],["Lomanthang Rural Municipality",5],["Thasang Rural Municipality",5]],"Myagdi":[["Annapurna Rural Municipality",8],["Beni Municipality",10],["Dhaulagiri Rural Municipality",7],["Malika Rural Municipality",7],["Mangala Rural Municipality",5],["Raghuganga Rural Municipality",8]],"Nawalpur":[["Baudikali Rural Municipality",6],["Binayi Tribeni Rural Municipality",7],["Bulingtar Rural Municipality",6],["Devchuli Municipality",17],["Gaindakot Municipality",18],["Hupsekot Rural Municipality",6],["Kawasoti Municipality",17],["Madhyabindu Municipality",15]],"Nuwakot":[["Belkotgadhi Municipality",13],["Bidur Municipality",13],["Dupcheshwar Rural Municipality",7],["Kakani Rural Municipality",8],["Kispang Rural Municipality",5],["Likhu Rural Municipality",6],["Myagang Rural Municipality",6],["Panchakanya Rural Municipality",5],["Shivapuri Rural Municipality",8],["Suryagadhi Rural Municipality",5],["Tadi Rural Municipality",6],["Tarakeshwor Rural Municipality",6]],"Okhaldhunga":[["Champadevi Rural Municipality",10],["Chishankhugadhi Rural Municipality",8],["Khijidemba Rural Municipality",9],["Likhu Rural Municipality",9],["Manebhanjyang Rural Municipality",9],["Molung Rural Municipality",8],["Siddhicharan Municipality",12],["Sunkoshi Rural Municipality",10]],"Palpa":[["Bagnaskali Rural Municipality",9],["Mathagadhi Rural Municipality",8],["Nisdi Rural Municipality",7],["Purbakhola Rural Municipality",6],["Rainadevi Chhahara Rural Municipality",8],["Rambha Rural Municipality",5],["Rampur Municipality",10],["Ribdikot Rural Municipality",8],["Tansen Municipality",14],["Tinau Rural Municipality",6]],"Panchthar":[["Hilihang Rural Municipality",7],["Kummayak Rural Municipality",5],["Miklajung Rural Municipality",8],["Phalelung Rural Municipality",8],["Phalgunanda Rural Municipality",7],["Phidim Municipality",14],["Tumbewa Rural Municipality",5],["Yangwarak Rural Municipality",6]],"Parasi":[["Bardaghat Municipality",16],["Palhinandan Rural Municipality",6],["Pratappur Rural Municipality",9],["Ramgram Municipality",18],["Sarawal Rural Municipality",7],["Sunwal Municipality",13],["Susta Rural Municipality",5]],"Parbat":[["Bihadi Rural Municipality",6],["Jaljala Rural Municipality",9],["Kushma Municipality",14],["Mahashila Rural Municipality",6],["Modi Rural Municipality",8],["Paiyun Rural Municipality",7],["Phalewas Municipality",11]],"Parsa":[["Bahudarmai Municipality",9],["Bindabasini Rural Municipality",5],["Birgunj Metropolitan City",32],["Chhipaharmai Rural Municipality",5],["Dhobini Rural Municipality",5],["Jagarnathpur Rural Municipality",6],["Jirabhawani Rural Municipality",5],["Kalikamai Rural Municipality",5],["Pakaha Mainpur Rural Municipality",5],["Parsagadhi Municipality",9],["Paterwa Sugauli Rural Municipality",5],["Pokhariya Municipality",10],["Sakhuwa Prasauni Rural Municipality",6],["Thori Rural Municipality",5]],"Pyuthan":[["Airawati Rural Municipality",6],["Gaumukhi Rural Municipality",7],["Jhimruk Rural Municipality",8],["Mallarani Rural Municipality",5],["Mandavi Rural Municipality",5],["Naubahini Rural Municipality",8],["Pyuthan Municipality",10],["Sarumarani Rural Municipality",6],["Sworgadwari Municipality",9]],"Ramechhap":[["Doramba Shailung Rural Municipality",7],["Gokulganga Rural Municipality",6],["Khandadevi Rural Municipality",9],["Likhu Tamakoshi Rural Municipality",7],["Manthali Municipality",14],["Ramechhap Municipality",9],["Sunapati Rural Municipality",5],["Umakunda Rural Municipality",7]],"Rasuwa":[["Aamachhodingmo Rural Municipality",5],["Gosaikunda Rural Municipality",6],["Kalika Rural Municipality",5],["Naukunda Rural Municipality",6],["Uttargaya Rural Municipality",5]],"Rautahat":[["Baudhimai Municipality",9],["Brindaban Municipality",9],["Chandrapur Municipality",10],["Debahi Gonahi Municipality",9],["Durga Bhagwati Rural Municipality",5],["Gadhimai Municipality",9],["Garuda Municipality",9],["Gaur Municipality",9],["Gujara Municipality",9],["Ishanath Municipality",9],["Katahariya Municipality",9],["Madhav Narayan Municipality",9],["Maulapur Municipality",9],["Paroha Municipality",9],["Phatuwa Bijayapur Municipality",11],["Rajdevi Municipality",9],["Rajpur Municipality",9],["Yamunamai Rural Municipality",5]],"Rolpa":[["Gangadev Rural Municipality",7],["Lungri Rural Municipality",7],["Madi Rural Municipality",6],["Paribartan Rural Municipality",6],["Rolpa Municipality",10],["Runtigadhi Rural Municipality",9],["Sunchhahari Rural Municipality",7],["Sunilsmriti Rural Municipality",8],["Thabang Rural Municipality",5],["Tribeni Rural Municipality",7]],"Rukum East":[["Bhume Rural Municipality",9],["Puthauttarganga Rural Municipality",14],["Sisne Rural Municipality",8]],"Rukum West":[["Aathbiskot Municipality",14],["Banphikot Rural Municipality",10],["Chaurjahari Municipality",14],["Musikot Municipality",14],["Sani Bheri Rural Municipality",11],["Tribeni Rural Municipality",10]],"Rupandehi":[["Butwal Sub-Metropolitan City",19],["Devdaha Municipality",12],["Gaidahawa Rural Municipality",9],["Kanchan Rural Municipality",5],["Kotahimai Rural Municipality",7],["Lumbini Sanskritik Municipality",13],["Marchawari Rural Municipality",7],["Mayadevi Rural Municipality",8],["Omsatiya Rural Municipality",6],["Rohini Rural Municipality",7],["Sainamaina Municipality",11],["Sammarimai Rural Municipality",7],["Siddharthanagar Municipality",13],["Siyari Rural Municipality",7],["Sudhdhodhan Rural Municipality",7],["Tilottama Municipality",17]],"Salyan":[["Bagchaur Municipality",12],["Bangad Kupinde Municipality",12],["Chhatreshwari Rural Municipality",7],["Darma Rural Municipality",6],["Kalimati Rural Municipality",7],["Kapurkot Rural Municipality",6],["Kumakh Rural Municipality",7],["Shaarda Municipality",15],["Siddha Kumakh Rural Municipality",5],["Tribeni Rural Municipality",6]],"Sankhuwasabha":[["Bhotkhola Rural Municipality",5],["Chainpur Municipality",11],["Chichila Rural Municipality",5],["Dharmadevi Municipality",9],["Khandbari Municipality",11],["Madi Municipality",9],["Makalu Rural Municipality",6],["Panchkhapan Municipality",9],["Sabhapokhari Rural Municipality",6],["Silichong Rural Municipality",5]],"Saptari":[["Agnisaira Krishnasavaran Rural Municipality",6],["Balan-Bihul Rural Municipality",6],["Bishnupur Rural Municipality",7],["Bodebarsain Municipality",10],["Chhinnamasta Rural Municipality",7],["Dakneshwori Municipality",10],["Hanumannagar Kankalini Municipality",14],["Kanchanrup Municipality",12],["Khadak Municipality",11],["Mahadeva Rural Municipality",6],["Rajbiraj Municipality",16],["Rajgadh Rural Municipality",6],["Rupani Rural Municipality",6],["Saptakoshi Municipality",11],["Shambhunath Municipality",12],["Surunga Municipality",11],["Tilathi Koiladi Rural Municipality",8],["Tirhut Rural Municipality",5]],"Sarlahi":[["Bagmati Municipality",12],["Balara Municipality",11],["Barahathwa Municipality",18],["Basbariya Rural Municipality",6],["Bishnu Rural Municipality",8],["Brahmapuri Rural Municipality",7],["Chakraghatta Rural Municipality",9],["Chandranagar Rural Municipality",7],["Dhankaul Rural Municipality",7],["Godaita Municipality",12],["Haripur Municipality",9],["Haripurwa Municipality",9],["Hariwan Municipality",11],["Ishwarpur Municipality",15],["Kabilasi Municipality",10],["Kaudena Rural Municipality",7],["Lalbandi Municipality",17],["Malangwa Municipality",12],["Parsa Rural Municipality",6],["Ramnagar Rural Municipality",7]],"Sindhuli":[["Dudhauli Municipality",14],["Ghyanglekh Rural Municipality",5],["Golanjor Rural Municipality",7],["Hariharpurgadhi Rural Municipality",8],["Kamalamai Municipality",14],["Marin Rural Municipality",7],["Phikkal Rural Municipality",6],["Sunkoshi Rural Municipality",7],["Tinpatan Rural Municipality",11]],"Sindhupalchok":[["Balefi Rural Municipality",8],["Barhabise Municipality",9],["Bhotekoshi Rural Municipality",5],["Chautara Sangachokgadhi Municipality",14],["Helambu Rural Municipality",7],["Indrawati Rural Municipality",12],["Jugal Rural Municipality",7],["Lisankhu Pakhar Rural Municipality",7],["Melamchi Municipality",13],["Panchpokhari Thangpal Rural Municipality",8],["Sunkoshi Rural Municipality",7],["Tripurasundari Rural Municipality",6]],"Siraha":[["Arnama Rural Municipality",5],["Aurahi Rural Municipality",5],["Bariyarpatti Rural Municipality",5],["Bhagwanpur Rural Municipality",5],["Bishnupur Rural Municipality",5],["Dhangadhimai Municipality",14],["Golbazar Municipality",13],["Kalyanpur Municipality",12],["Karjanha Municipality",11],["Lahan Municipality",24],["Laxmipur Patari Rural Municipality",6],["Mirchaiya Municipality",12],["Naraha Rural Municipality",5],["Nawarajpur Rural Municipality",5],["Sakhuwanankarkatti Rural Municipality",5],["Siraha Municipality",22],["Sukhipur Municipality",10]],"Solukhumbu":[["Dudhkoshi Rural Municipality",7],["Khumbu Pasanglhamu Rural Municipality",5],["Likhupike Rural Municipality",5],["Mahakulung Rural Municipality",5],["Necha Salyan Rural Municipality",5],["Solududhkunda Municipality",11],["Sotang Rural Municipality",5],["Thulung Dudhkoshi Rural Municipality",9]],"Sunsari":[["Barahachhetra Municipality",11],["Barju Rural Municipality",6],["Bhokraha Narsing Rural Municipality",8],["Dewanganj Rural Municipality",7],["Dharan Sub-Metropolitan City",20],["Duhabi Municipality",12],["Gadhi Rural Municipality",6],["Harinagar Rural Municipality",7],["Inaruwa Municipality",10],["Itahari Sub-Metropolitan City",20],["Koshi Rural Municipality",8],["Ramdhuni Municipality",9]],"Surkhet":[["Barahatal Rural Municipality",10],["Bheriganga Municipality",13],["Birendranagar Municipality",16],["Chaukune Rural Municipality",10],["Chingad Rural Municipality",6],["Gurbhakot Municipality",14],["Lekbesi Municipality",10],["Panchapuri Municipality",11],["Simta Rural Municipality",9]],"Syangja":[["Aandhikhola Rural Municipality",6],["Arjun Chaupari Rural Municipality",6],["Bhirkot Municipality",9],["Biruwa Rural Municipality",8],["Chapakot Municipality",10],["Galyang Municipality",11],["Harinas Rural Municipality",7],["Kaligandaki Rural Municipality",7],["Phedikhola Rural Municipality",5],["Putalibazar Municipality",14],["Waling Municipality",14]],"Tanahun":[["Aanbukhaireni Rural Municipality",6],["Bandipur Rural Municipality",6],["Bhanu Municipality",13],["Bhimad Municipality",9],["Byas Municipality",14],["Devghat Rural Municipality",5],["Ghiring Rural Municipality",5],["Myagde Rural Municipality",7],["Rishing Rural Municipality",8],["Shuklagandaki Municipality",12]],"Taplejung":[["Aathrai Triveni Rural Municipality",5],["Maiwa Khola Rural Municipality",6],["Meringden Rural Municipality",6],["Mikwa Khola Rural Municipality",5],["Pathibhara Yangwarak Rural Municipality",6],["Phaktanglung Rural Municipality",7],["Phungling Municipality",11],["Sidingba Rural Municipality",7],["Sirijangha Rural Municipality",8]],"Terhathum":[["Aathrai Rural Municipality",7],["Chhathar Rural Municipality",6],["Laligurans Municipality",9],["Menchayayem Rural Municipality",6],["Myanglung Municipality",10],["Phedap Rural Municipality",5]],"Udayapur":[["Belaka Municipality",9],["Chaudandigadhi Municipality",10],["Katari Municipality",14],["Limchungbung Rural Municipality",5],["Rautamai Rural Municipality",8],["Tapli Rural Municipality",5],["Triyuga Municipality",16],["Udayapurgadhi Rural Municipality",8]]};
+function ordAlt(id){return (id.startsWith('ORD-')||/^[A-Z]{2}\d+$/.test(id))?id:'ORD-'+id;}
+function locInit(){
+  byId('coDist').innerHTML='<option value="">Select District</option>'+Object.keys(NEPAL_LOC).map(d=>'<option>'+d+'</option>').join('');
+  locDist();
+}
+function locDist(){
+  const L=NEPAL_LOC[byId('coDist').value]||[];
+  byId('coMuni').innerHTML='<option value="">Select Municipality</option>'+L.map(x=>'<option>'+x[0]+'</option>').join('');
+  locMuni();
+}
+function locMuni(){
+  const f=(NEPAL_LOC[byId('coDist').value]||[]).find(x=>x[0]===byId('coMuni').value);
+  byId('coWardSel').innerHTML='<option value="">Select Ward</option>'+Array.from({length:f?f[1]:0},(_,i)=>'<option>'+(i+1)+'</option>').join('');
+}
+function setDelivery(m){
+  const pickup=m==='Store Pickup';
+  byId('coDeliv').value=m;
+  [['dl_home',!pickup],['dl_pick',pickup]].forEach(([id,on])=>{const b=byId(id);b.style.border='2px solid '+(on?'#c62828':'#eee');b.style.background=on?'#fff8f0':'#fafafa';b.style.color=on?'#c62828':'#333';});
+  byId('locBlock').style.display=pickup?'none':'block';
+  byId('pickNote').style.display=pickup?'block':'none';
+  byId('pm_paylater').style.display=pickup?'':'none';
+  if(!pickup&&byId('coPay').value==='PayLater')selectPayMethod('Cash on Delivery');
+  const t=byId('coTotal');if(!t)return;
+  if(!t.dataset.o)t.dataset.o=t.innerHTML;
+  t.innerHTML=t.dataset.o;
+  if(pickup){
+    let sub=0;Object.entries(cart).filter(([,q])=>q>0).forEach(([pid,q])=>{const p=PRODS.find(x=>x.id==pid);if(p)sub+=p.price*q;});
+    const ship=sub>=SETTINGS.freeDelivery?0:SETTINGS.stdDelivery,r=t.children,dl=r[1].lastElementChild,tot=r[r.length-1].lastElementChild;
+    dl.textContent='FREE (Pickup) ✅';dl.style.color='#2e7d32';
+    tot.textContent=SETTINGS.currencySymbol+' '+(parseInt(tot.textContent.replace(/[^\d]/g,''))-ship).toLocaleString();
+  }
+}
+const _oc0=openCheckout;
+openCheckout=function(){_oc0.apply(this,arguments);const t=byId('coTotal');if(t)t.removeAttribute('data-o');locInit();setDelivery('Home Delivery');};
+
+// Store name -> invoice prefix: Shukla Gandaki => SG (first letter of first + last word; one-word names use first + last letter)
+function storePrefix(name){
+  const w=String(name||'').split(/\s+/).map(x=>x.replace(/[^A-Za-z]/g,'')).filter(Boolean);
+  if(!w.length)return 'ST';
+  return ((w.length>1?w[0][0]+w[w.length-1][0]:w[0][0]+w[0][w[0].length-1])).toUpperCase();
+}
+function primaryStoreName(ent){ // store with the highest subtotal in the order
+  const t={};
+  ent.forEach(([pid,q])=>{const p=PRODS.find(x=>x.id==pid);if(!p)return;const n=p.sellerId?(p.sellerName||((typeof SELLERS!=='undefined'?SELLERS:[]).find(s=>s.id===p.sellerId)||{}).name||SETTINGS.storeName):SETTINGS.storeName;t[n]=(t[n]||0)+p.price*q;});
+  return Object.keys(t).sort((a,b)=>t[b]-t[a])[0]||SETTINGS.storeName||'Store';
+}
+function orderStoreName(o){return o.storeName||primaryStoreName((o.items||[]).map(i=>[i.pid,i.qty]));}
+function siteName(){return ((SETTINGS.logoText1||'')+' '+(SETTINGS.logoText2||'')).trim()||SETTINGS.storeName;}
+async function nextInvoiceNo(ent){
+  const store=primaryStoreName(ent),px=storePrefix(store);let n=0;
+  try{
+    n=await db.runTransaction(async tx=>{const r=db.collection('orderCounters').doc(px),d=await tx.get(r),c=(d.exists?d.data().n||0:0)+1;tx.set(r,{n:c,store});return c;});
+  }catch(e){
+    console.warn('orderCounters not writable, using fallback serial',e);
+    const re=new RegExp('^'+px+'(\\d+)$');
+    n=ORDERS.reduce((m,o)=>{const x=re.exec(o.id||'');return x?Math.max(m,+x[1]):m;},0)+1;
+    for(let i=0;i<60;i++){try{const d=await db.collection('orderTrack').doc(px+String(n).padStart(2,'0')).get();if(!d.exists)break;n++;}catch(_){break;}}
+  }
+  return px+String(n).padStart(2,'0');
+}
+
+// ADMIN ONLY: delete one order / all orders (admin password required)
+function adminDeleteOrder(oid){
+  if(!isAdminUser()){toast('⚠️ Only admin can delete orders');return;}
+  openPwGate('Delete order '+oid+' permanently? Enter admin password.',()=>doDeleteOrders([oid]));
+}
+function adminDeleteAllOrders(){
+  if(!isAdminUser()){toast('⚠️ Only admin can delete orders');return;}
+  if(!ORDERS.length){toast('No orders to delete');return;}
+  openPwGate('Delete ALL '+ORDERS.length+' orders permanently? Enter admin password.',()=>doDeleteOrders(ORDERS.map(o=>o.id)));
+}
+async function doDeleteOrders(ids){
+  if(!isAdminUser())return;
+  let ok=0;
+  for(const id of ids){
+    try{await db.collection('orders').doc(id).delete();db.collection('orderTrack').doc(id).delete().catch(()=>{});const i=ORDERS.findIndex(o=>o.id===id);if(i>-1)ORDERS.splice(i,1);ok++;}
+    catch(e){console.error('delete order',id,e);}
+  }
+  toast(ok===ids.length?'🗑️ '+ok+' order(s) deleted':'⚠️ Deleted '+ok+' of '+ids.length+' — check Firestore rules');
+  renderAdmin('Orders');
+}
+
+// CUSTOMER: cancel a mistaken order (Pending = instant, Processing = request to admin)
+function custCancelOrder(oid){
+  const o=ORDERS.find(x=>x.id===oid);
+  if(!o){toast('⚠️ Order not found on this device — please contact the store');return;}
+  if(o.status==='Cancelled'){toast('This order is already cancelled');return;}
+  if(!['Pending','Processing'].includes(o.status)){toast('⚠️ This order is already '+o.status+' — please contact the store');return;}
+  openTextInput('🚫 Cancel order '+oid,'Reason (e.g. ordered by mistake)','Ordered by mistake',reason=>{
+    if(o.status==='Pending'){
+      const paid=/Card|QR|Split/.test(o.pay||'');
+      o.status='Cancelled';o.payStatus=paid?'Refund Pending':'Cancelled';o.cancelReq=null;
+      (o.items||[]).forEach(it=>{const p=PRODS.find(x=>x.id===it.pid);if(p)p.stock+=it.qty;});
+      updateOrderInFirestore(oid,{status:'Cancelled',payStatus:o.payStatus,cancelReq:null,cancelledBy:'customer',cancelReason:reason});
+      db.collection('orderTrack').doc(oid).set({status:'Cancelled',payStatus:o.payStatus},{merge:true}).catch(()=>{});
+      toast('✅ Order '+oid+' cancelled');
+    }else{
+      o.cancelReq=reason;updateOrderInFirestore(oid,{cancelReq:reason});
+      toast('✅ Cancel request sent to the store');
+    }
+    if(byId('trackResult')&&byId('trackInp')&&byId('trackInp').value)doTrackOrder();
+  });
+}
+const _trackHTML0=_trackHTML;
+_trackHTML=function(o){
+  let h=_trackHTML0(o);const f=ORDERS.find(x=>x.id===o.id);
+  if(f&&['Pending','Processing'].includes(f.status))h+='<div style="text-align:center;margin-top:12px"><button class="btn red sm" onclick="custCancelOrder(\''+f.id+'\')">🚫 Cancel Order</button></div>';
+  return h;
+};
 </script>
 </body>
 </html>
