@@ -535,6 +535,7 @@ img{max-width:100%}
         <div class="smitem" onclick="aTab('Coupons')">🎟️ Coupons</div>
         <div class="smitem" onclick="aTab('Categories')">📂 Categories</div>
         <div class="smitem" onclick="aTab('Sellers')">🏪 Sellers</div>
+        <div class="smitem" onclick="aTab('Media')">🗂️ Media Storage</div>
         <div class="smitem" onclick="openAdminPassReset()">🔑 Reset Password</div>
         <div class="smitem" onclick="aTab('Settings')">⚙️ Settings</div>
       </div>
@@ -807,7 +808,7 @@ img{max-width:100%}
       <div><label>Warranty</label><select id="mp_warranty" onchange="handleWarrantySelect(this)">
         <option>No Warranty</option><option>6 Months</option><option selected>1 Year</option><option>2 Years</option><option>3 Years</option><option>5 Years</option><option value="Custom...">➕ Custom...</option>
       </select></div>
-      <div><label>Video URL (YouTube or .mp4 link)</label><input id="mp_video" placeholder="https://..."></div>
+      <div><label>Video link (TikTok / Instagram / YouTube / X / Facebook / .mp4)</label><input id="mp_video" type="url" inputmode="url" placeholder="https://www.tiktok.com/@user/video/..."></div>
     </div>
     <div class="mfield"><label>Description</label><textarea id="mp_desc" placeholder="Product details..."></textarea></div>
     <div id="mProdErr" class="merr hidden"></div>
@@ -1571,11 +1572,65 @@ function openEmpLogin(){showPg('emplogin');}
 
 // ═══════════ PRODUCTS ═══════════
 function stars(r){return'★'.repeat(Math.floor(r))+'☆'.repeat(5-Math.floor(r));}
+// ── Video links: YouTube / TikTok / Instagram / X(Twitter) / Facebook / .mp4 ──
+const VID_PLAT={
+  youtube:{name:'YouTube',icon:'▶️',color:'#ff0000',pkg:'com.google.android.youtube'},
+  tiktok:{name:'TikTok',icon:'🎵',color:'#111',pkg:'com.zhiliaoapp.musically'},
+  instagram:{name:'Instagram',icon:'📸',color:'#c13584',pkg:'com.instagram.android'},
+  twitter:{name:'X (Twitter)',icon:'𝕏',color:'#000',pkg:'com.twitter.android'},
+  facebook:{name:'Facebook',icon:'👍',color:'#1877f2',pkg:'com.facebook.katana'},
+  web:{name:'Website',icon:'🔗',color:'#0d6efd',pkg:''}
+};
+function videoPlatform(url){
+  let h='';try{h=new URL(url).hostname.replace(/^(www|m|vm|vt|mobile)\./,'').toLowerCase();}catch(e){return null;}
+  if(/(^|\.)(youtube\.com|youtu\.be)$/.test(h))return'youtube';
+  if(/(^|\.)tiktok\.com$/.test(h))return'tiktok';
+  if(/(^|\.)instagram\.com$/.test(h)||h==='instagr.am')return'instagram';
+  if(/(^|\.)(twitter\.com|x\.com|t\.co)$/.test(h))return'twitter';
+  if(/(^|\.)(facebook\.com|fb\.watch|fb\.com)$/.test(h))return'facebook';
+  return'web';
+}
+// Click handler: phone ma app kholne try garchha, app chhaina bhane website
+function openVideoLink(url){
+  if(!/^https?:\/\//i.test(url))return;
+  const plat=videoPlatform(url),info=VID_PLAT[plat]||VID_PLAT.web;
+  const ua=navigator.userAgent||'';
+  const isAndroid=/Android/i.test(ua),isIOS=/iPhone|iPad|iPod/i.test(ua);
+  if(isAndroid&&info.pkg){
+    const u=new URL(url);
+    location.href='intent://'+u.host+u.pathname+u.search+'#Intent;scheme='+u.protocol.replace(':','')+
+      ';package='+info.pkg+';S.browser_fallback_url='+encodeURIComponent(url)+';end';
+    return;
+  }
+  if(isIOS){
+    // iOS: https link (universal link) le app install bhaye app kholchha, natra Safari
+    if(plat==='youtube'){
+      const m=url.match(/(?:v=|youtu\.be\/|shorts\/)([\w-]{6,})/);
+      if(m){
+        const t=Date.now();location.href='youtube://www.youtube.com/watch?v='+m[1];
+        setTimeout(()=>{if(Date.now()-t<2500&&!document.hidden)location.href=url;},1200);return;
+      }
+    }
+    location.href=url;return;
+  }
+  window.open(url,'_blank','noopener');
+}
 function videoEmbed(url){
   if(!url)return'';
-  const yt=url.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/)([\w-]+)/);
-  if(yt)return`<iframe width="100%" height="220" src="https://www.youtube.com/embed/${yt[1]}" style="border:0;border-radius:8px" allowfullscreen></iframe>`;
-  return`<video controls style="width:100%;max-height:260px;border-radius:8px;background:#000"><source src="${url}"></video>`;
+  url=String(url).trim();
+  if(!/^https?:\/\//i.test(url))return'';
+  const safe=url.replace(/"/g,'%22').replace(/'/g,'%27').replace(/</g,'%3C').replace(/>/g,'%3E');
+  const plat=videoPlatform(url);
+  if(/\.(mp4|webm|ogg)(\?.*)?$/i.test(url))
+    return`<video controls playsinline style="width:100%;max-height:260px;border-radius:8px;background:#000"><source src="${safe}"></video>`;
+  const info=VID_PLAT[plat]||VID_PLAT.web;
+  let embed='';
+  if(plat==='youtube'){
+    const yt=url.match(/(?:v=|youtu\.be\/|shorts\/|embed\/)([\w-]{6,})/);
+    if(yt)embed=`<iframe width="100%" height="220" src="https://www.youtube.com/embed/${yt[1]}" style="border:0;border-radius:8px;margin-bottom:8px" allowfullscreen></iframe>`;
+  }
+  const arg=encodeURIComponent(url).replace(/'/g,'%27');
+  return`${embed}<a href="${safe}" target="_blank" rel="noopener" onclick="event.preventDefault();openVideoLink(decodeURIComponent('${arg}'));return false" style="display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:10px;background:${info.color};color:#fff;text-decoration:none;font-weight:600;font-size:14px"><span style="font-size:20px">${info.icon}</span><span style="flex:1">Watch on ${info.name}</span><span>↗</span></a>`;
 }
 function getProds(){
   const q=byId('searchQ').value.toLowerCase().trim();
@@ -3359,6 +3414,8 @@ function saveProd(){
   if(!price||price<=0){se('mProdErr','Valid sale price required');return;}
   if(!old||old<=price){se('mProdErr','Original price must be higher than sale price');return;}
   if(isNaN(stock)||stock<0){se('mProdErr','Valid stock required');return;}
+  const _vl=(gv('mp_video')||'').trim();
+  if(_vl&&!/^https?:\/\/\S+$/i.test(_vl)){se('mProdErr','Video link must start with https://');return;}
   const warrantyRaw=gv('mp_warranty');
   if(warrantyRaw==='Custom...'){se('mProdErr','Please enter a custom warranty value');return;}
   const disc=Math.round((1-price/old)*100),rating=parseFloat(gv('mp_rating'))||4.0,img=byId('mp_img').value,emoji=gv('mp_emoji')||'📦',desc=gv('mp_desc'),warranty=warrantyRaw||'1 Year',video=gv('mp_video');
@@ -5652,7 +5709,7 @@ function curSeller(){
   if(!SELLER_CTX)return null;
   return SELLERS.find(x=>x.id===SELLER_CTX.id)||(loggedSeller&&loggedSeller.id===SELLER_CTX.id?loggedSeller:null);
 }
-const _S_TABS=[['Overview','📊 Overview'],['Products','📦 Products'],['Orders','📋 Orders'],['Stock','📦 Stock'],['AIHelp','🤖 AI Help'],['SalesReport','📈 Sales Report'],['Messages','💬 Messages'],['Customers','👥 Customers'],['Employees','👷 Employees'],['FlashSale','⚡ Flash Sale'],['Coupons','🎟️ Coupons'],['Categories','📂 Categories'],['Settings','⚙️ Settings']];
+const _S_TABS=[['Overview','📊 Overview'],['Products','📦 Products'],['Orders','📋 Orders'],['Stock','📦 Stock'],['AIHelp','🤖 AI Help'],['SalesReport','📈 Sales Report'],['Messages','💬 Messages'],['Customers','👥 Customers'],['Employees','👷 Employees'],['FlashSale','⚡ Flash Sale'],['Coupons','🎟️ Coupons'],['Categories','📂 Categories'],['Media','🗂️ Media Storage'],['Settings','⚙️ Settings']];
 function renderSellerDashboard(){
   if(!SELLER_CTX||!SELLER_CTX.byAdmin){
     if(!loggedSeller)return;
@@ -5688,7 +5745,7 @@ function renderSellerTab(){
   if(_inboxFor!==S.id)startInbox();
   const _un=_threads.filter(t=>t.unreadSeller).length;
   byId('sellerSide').innerHTML=_S_TABS.map(([k,l])=>`<div class="smitem ${k===curSTab?'on':''}" onclick="sTab('${k}')">${l}${k==='Messages'&&_un?` <span style="background:#ff6f00;color:#fff;border-radius:10px;padding:0 7px;font-size:11px;font-weight:700">${_un}</span>`:''}</div>`).join('');
-  const R={Overview:sOverview,Products:sProducts,Orders:sOrders,Stock:sStock,AIHelp:sAIHelp,SalesReport:sReport,Messages:sMessages,Customers:sCustomers,Employees:sEmployees,FlashSale:sFlash,Coupons:sCoupons,Categories:sCategories,Settings:sSettings}[curSTab]||sOverview;
+  const R={Overview:sOverview,Products:sProducts,Orders:sOrders,Stock:sStock,AIHelp:sAIHelp,SalesReport:sReport,Messages:sMessages,Customers:sCustomers,Employees:sEmployees,FlashSale:sFlash,Coupons:sCoupons,Categories:sCategories,Settings:sSettings,Media:sMedia}[curSTab]||sOverview;
   el.innerHTML=(byAdm?`<div style="background:#fff3e0;border-left:4px solid #ff6f00;padding:10px 14px;border-radius:6px;margin-bottom:14px;font-size:13px">👁️ You are viewing <b>${_esc(S.name)}</b>'s complete dashboard as Admin. Everything shown here belongs to this seller only.</div>`:'')+R(S);
 }
 // helpers: seller scoped data
@@ -5751,6 +5808,8 @@ function saveProd(){
   if(!price||price<=0){se('mProdErr','Valid sale price required');return;}
   if(!old||old<=price){se('mProdErr','Original price must be higher than sale price');return;}
   if(isNaN(stock)||stock<0){se('mProdErr','Valid stock required');return;}
+  const _vl=(gv('mp_video')||'').trim();
+  if(_vl&&!/^https?:\/\/\S+$/i.test(_vl)){se('mProdErr','Video link must start with https://');return;}
   const warrantyRaw=gv('mp_warranty');
   if(warrantyRaw==='Custom...'){se('mProdErr','Please enter a custom warranty value');return;}
   const disc=Math.round((1-price/old)*100),rating=parseFloat(gv('mp_rating'))||4.0,img=byId('mp_img').value,emoji=gv('mp_emoji')||'📦',desc=gv('mp_desc'),warranty=warrantyRaw||'1 Year',video=gv('mp_video');
@@ -7319,6 +7378,129 @@ getAIFallback=function(msg){
   const _ab=applyBrand;applyBrand=function(){_ab.apply(this,arguments);aiApplyBrand();};
 })();
 aiApplyBrand();
+
+// ═══════════════ MEDIA STORAGE (photo + video link limit, compress, delete) ═══════════════
+// Photo = base64 JPEG product ma save hunchha (size gannu milchha). Video = link matra (kei MB lidaina), tara count limit chha.
+const MEDIA_DEF={admin:200,seller:20,vAdmin:300,vSeller:30}; // MB / video-link counts (Admin Media tab bata badalna milchha)
+let _mediaOwner=null;
+function _b64Bytes(s){if(!s||typeof s!=='string')return 0;const i=s.indexOf(',');return Math.round((s.length-(i>=0?i+1:0))*0.75);}
+function _fmtB(b){return b>=1048576?(b/1048576).toFixed(2)+' MB':b>=1024?(b/1024).toFixed(1)+' KB':Math.round(b)+' B';}
+function _mOwner(p){return p.sellerId||'admin';}
+function _mLim(){return SETTINGS.mediaLimits||{};}
+function mediaLimitBytes(o){const m=_mLim();const mb=o==='admin'?(m.admin??MEDIA_DEF.admin):((m.per&&m.per[o])??m.seller??MEDIA_DEF.seller);return mb*1048576;}
+function mediaVidLimit(o){const m=_mLim();return o==='admin'?(m.vAdmin??MEDIA_DEF.vAdmin):(m.vSeller??MEDIA_DEF.vSeller);}
+function mediaUsage(o){
+  const prods=PRODS.filter(p=>_mOwner(p)===o);let img=0,imgN=0,vid=0;
+  prods.forEach(p=>{const b=_b64Bytes(p.img);if(b){img+=b;imgN++;}if(p.video)vid++;});
+  const limit=mediaLimitBytes(o),vlimit=mediaVidLimit(o);
+  return{prods,img,imgN,vid,total:img,limit,vlimit,left:Math.max(0,limit-img),pct:limit?Math.min(100,Math.round(img/limit*100)):100,vleft:Math.max(0,vlimit-vid)};
+}
+function _mCanEdit(p){return (typeof loggedAdmin!=='undefined'&&loggedAdmin)||(typeof isAdminUser==='function'&&isAdminUser())||(loggedSeller&&p.sellerId===loggedSeller.id);}
+function _mColor(p){return p>=90?'#c62828':p>=70?'#e65100':'#2e7d32';}
+function mediaBar(label,used,limit,pct,extra){
+  return `<div style="margin-bottom:12px"><div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:4px;flex-wrap:wrap;gap:4px"><b>${label}</b><span>${used} / ${limit} <span style="color:#666">(${extra})</span></span></div>
+  <div style="height:12px;background:#eee;border-radius:8px;overflow:hidden"><div style="height:100%;width:${pct}%;background:${_mColor(pct)}"></div></div></div>`;
+}
+function mediaPanel(o){
+  const u=mediaUsage(o),vp=u.vlimit?Math.min(100,Math.round(u.vid/u.vlimit*100)):100;
+  const full=u.pct>=90;
+  const warn=u.pct>=100?'<div style="background:#ffebee;color:#c62828;padding:10px;border-radius:8px;margin-bottom:12px;font-size:13px">🚫 Photo storage <b>full</b> — nayã photo thapna milchhaina. Tala compress garnus ya photo/video delete garnus.</div>'
+    :full?'<div style="background:#fff3e0;color:#e65100;padding:10px;border-radius:8px;margin-bottom:12px;font-size:13px">⚠️ Storage lagbhag full ('+u.pct+'%). Compress garnus ya purano photo delete garnus.</div>':'';
+  const bulk=full?`<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px"><button class="btn orange" onclick="mediaCompressAll('${_esc(o)}','med')">🗜️ Compress all photos (Medium)</button><button class="btn red" onclick="mediaCompressAll('${_esc(o)}','strong')">🗜️ Compress all (Strong)</button></div>`:'';
+  const rows=u.prods.filter(p=>p.img||p.video).map(p=>`<tr>
+    <td style="width:52px">${p.img?`<img src="${p.img}" style="width:44px;height:44px;object-fit:cover;border-radius:6px">`:`<div style="width:44px;height:44px;background:#fff8f0;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:22px">${p.emoji||'📦'}</div>`}</td>
+    <td><b>${_esc(p.name)}</b></td>
+    <td>${p.img?_fmtB(_b64Bytes(p.img)):'—'}</td>
+    <td style="max-width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${p.video?`<a href="${_esc(p.video)}" target="_blank" rel="noopener" onclick="event.preventDefault();openVideoLink(this.href)">${_esc(p.video)}</a>`:'—'}</td>
+    <td style="white-space:nowrap">${p.img?`<button class="btn blue sm" title="Compress photo" onclick="mediaCompressOne(${p.id},'med')">🗜️</button> <button class="btn red sm" title="Delete photo" onclick="mediaDelPhoto(${p.id})">🖼️🗑️</button> `:''}${p.video?`<button class="btn red sm" title="Delete video link" onclick="mediaDelVideo(${p.id})">🎬🗑️</button>`:''}</td></tr>`).join('');
+  return `${warn}
+  <div class="panel" style="padding:14px;margin-bottom:14px">
+    ${mediaBar('🖼️ Photos',_fmtB(u.total),_fmtB(u.limit),u.pct,_fmtB(u.left)+' baki · '+u.imgN+' photos')}
+    ${mediaBar('🎬 Video links',u.vid,u.vlimit,vp,u.vleft+' baki')}
+    <div style="font-size:11px;color:#888">Video link ma kei MB use hudaina (link matra save hunchha), tesaile count limit rakhieko ho.</div>
+  </div>${bulk}
+  <div class="panel"><div style="overflow-x:auto"><table><thead><tr><th>Photo</th><th>Product</th><th>Photo size</th><th>Video link</th><th>Actions</th></tr></thead><tbody>${rows||'<tr><td colspan="5" style="text-align:center;color:#999;padding:18px">Kunai photo/video chhaina.</td></tr>'}</tbody></table></div></div>`;
+}
+function mediaRefresh(){const pg=byId('pg-seller');if(pg&&pg.classList.contains('on'))renderSellerTab();else renderAdmin('Media');}
+function _mSave(p){saveProdToFirestore(p);}
+function mediaDelPhoto(pid){
+  const p=PRODS.find(x=>x.id===pid);if(!p||!_mCanEdit(p))return;
+  if(!confirm('Yo product ko photo delete garne? (emoji dekhincha)'))return;
+  p.img='';_mSave(p);toast('🗑️ Photo deleted');mediaRefresh();
+}
+function mediaDelVideo(pid){
+  const p=PRODS.find(x=>x.id===pid);if(!p||!_mCanEdit(p))return;
+  if(!confirm('Yo product ko video link delete garne?'))return;
+  p.video='';_mSave(p);toast('🗑️ Video link deleted');mediaRefresh();
+}
+function _recomp(src,maxDim,q){return new Promise(res=>{const im=new Image();im.onload=()=>{const k=Math.min(1,maxDim/Math.max(im.width,im.height));const c=document.createElement('canvas');c.width=Math.max(1,Math.round(im.width*k));c.height=Math.max(1,Math.round(im.height*k));const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,c.width,c.height);res(c.toDataURL('image/jpeg',q));};im.onerror=()=>res(src);im.src=src;});}
+const _MLV={med:[700,0.6],strong:[480,0.45]};
+async function _compressProd(p,lv){
+  if(!p.img)return 0;const before=_b64Bytes(p.img);const [d,q]=_MLV[lv]||_MLV.med;
+  const out=await _recomp(p.img,d,q);const after=_b64Bytes(out);
+  if(after>=before)return 0;p.img=out;_mSave(p);return before-after;
+}
+async function mediaCompressOne(pid,lv){
+  const p=PRODS.find(x=>x.id===pid);if(!p||!_mCanEdit(p))return;
+  toast('🗜️ Compressing...');const s=await _compressProd(p,lv);
+  toast(s?'✅ Saved '+_fmtB(s):'ℹ️ Pahile nai chhoto chha');mediaRefresh();
+}
+async function mediaCompressAll(o,lv){
+  const list=PRODS.filter(p=>_mOwner(p)===o&&p.img&&_mCanEdit(p));if(!list.length){toast('Photo chhaina');return;}
+  if(!confirm(list.length+' photos compress garne? (quality ghatchha, undo hudaina)'))return;
+  let saved=0,i=0;for(const p of list){i++;toast('🗜️ Compressing '+i+'/'+list.length);saved+=await _compressProd(p,lv);}
+  toast('✅ Total saved '+_fmtB(saved));mediaRefresh();
+}
+// ── Seller tab ──
+function sMedia(S){return `<div class="dtitle">🗂️ Media Storage</div>`+mediaPanel(S.id);}
+// ── Admin tab ──
+function mediaManage(o){_mediaOwner=o;renderAdmin('Media');}
+function mediaSaveLimits(){
+  const g=id=>{const v=parseFloat(byId(id)?.value);return isNaN(v)||v<0?null:v;};
+  const m=Object.assign({},SETTINGS.mediaLimits||{});
+  const a=g('ml_admin'),s=g('ml_seller'),va=g('ml_vadmin'),vs=g('ml_vseller');
+  if(a!=null)m.admin=a;if(s!=null)m.seller=s;if(va!=null)m.vAdmin=va;if(vs!=null)m.vSeller=vs;
+  SETTINGS.mediaLimits=m;saveStoreSettingsToFirestore();toast('✅ Limits saved');renderAdmin('Media');
+}
+function mediaSetSellerLimit(id){
+  const v=parseFloat(byId('mls_'+id)?.value);const m=Object.assign({},SETTINGS.mediaLimits||{});m.per=Object.assign({},m.per||{});
+  if(isNaN(v)||v<0){delete m.per[id];}else m.per[id]=v;
+  SETTINGS.mediaLimits=m;saveStoreSettingsToFirestore();toast('✅ Seller limit saved');renderAdmin('Media');
+}
+function renderAdminMedia(el){
+  const owners=[{id:'admin',name:'Admin (Store)'}].concat((typeof SELLERS!=='undefined'?SELLERS:[]).map(s=>({id:s.id,name:s.name})));
+  const m=_mLim(),cur=_mediaOwner||'admin';
+  let tot=0;const rows=owners.map(ow=>{const u=mediaUsage(ow.id);tot+=u.total;
+    const per=ow.id!=='admin'?`<input id="mls_${_esc(ow.id)}" type="number" min="0" step="1" style="width:64px" value="${(m.per&&m.per[ow.id]!=null)?m.per[ow.id]:''}" placeholder="${m.seller??MEDIA_DEF.seller}"> <button class="btn blue sm" onclick="mediaSetSellerLimit('${_esc(ow.id)}')">Set</button>`:'—';
+    return `<tr><td><b>${_esc(ow.name)}</b></td><td>${u.imgN}</td><td>${_fmtB(u.total)}</td><td>${_fmtB(u.limit)}</td><td style="color:${_mColor(u.pct)};font-weight:700">${_fmtB(u.left)} (${u.pct}%)</td><td>${u.vid}/${u.vlimit}</td><td>${per}</td><td><button class="btn orange sm" onclick="mediaManage('${_esc(ow.id)}')">Manage</button></td></tr>`;}).join('');
+  const cn=(owners.find(x=>x.id===cur)||owners[0]).name;
+  el.innerHTML=`<div class="dtitle">🗂️ Media Storage (Photos & Videos)</div>
+  <div class="panel" style="padding:14px;margin-bottom:14px"><div style="font-weight:700;margin-bottom:8px">⚙️ Limits (admin matra badalna sakchha)</div>
+    <div class="fg">
+      <div><label>Admin photo limit (MB)</label><input id="ml_admin" type="number" min="0" value="${m.admin??MEDIA_DEF.admin}"></div>
+      <div><label>Default seller photo limit (MB)</label><input id="ml_seller" type="number" min="0" value="${m.seller??MEDIA_DEF.seller}"></div>
+      <div><label>Admin video-link limit</label><input id="ml_vadmin" type="number" min="0" value="${m.vAdmin??MEDIA_DEF.vAdmin}"></div>
+      <div><label>Seller video-link limit</label><input id="ml_vseller" type="number" min="0" value="${m.vSeller??MEDIA_DEF.vSeller}"></div>
+    </div><button class="btn orange" style="margin-top:8px" onclick="mediaSaveLimits()">💾 Save limits</button>
+    <div style="font-size:12px;color:#666;margin-top:8px">Store ma jamma photo use: <b>${_fmtB(tot)}</b></div></div>
+  <div class="panel" style="margin-bottom:14px"><div style="overflow-x:auto"><table><thead><tr><th>Owner</th><th>Photos</th><th>Used</th><th>Limit</th><th>Baki</th><th>Videos</th><th>Seller limit (MB)</th><th></th></tr></thead><tbody>${rows}</tbody></table></div></div>
+  <div style="font-weight:700;margin:6px 0 10px">📂 Managing: ${_esc(cn)}</div>${mediaPanel(cur)}`;
+}
+(function(){const _ra=renderAdmin;renderAdmin=function(tab){if(tab==='Media'){const el=byId('adminDash');if(el)renderAdminMedia(el);return;}_ra(tab);};})();
+// ── Limit enforce on product save (photo size + video count) ──
+(function(){
+  const _sp=saveProd;
+  saveProd=function(){
+    try{
+      const eid=editProdId,pe=eid?PRODS.find(x=>x.id===eid):null;
+      const o=pe?_mOwner(pe):(loggedSeller?loggedSeller.id:'admin');
+      const u=mediaUsage(o),oldB=pe?_b64Bytes(pe.img):0,newB=_b64Bytes(byId('mp_img').value);
+      if(newB>oldB&&u.total-oldB+newB>u.limit){se('mProdErr','🗂️ Photo storage full ('+_fmtB(u.total)+' / '+_fmtB(u.limit)+'). Media Storage ma gayera compress ya delete garnus.');return;}
+      if(gv('mp_video')&&!(pe&&pe.video)&&u.vid>=u.vlimit){se('mProdErr','🎬 Video link limit pugyo ('+u.vlimit+'). Purano video link delete garnus.');return;}
+    }catch(e){console.error(e);}
+    _sp();
+  };
+})();
 </script>
 </body>
 </html>
