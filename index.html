@@ -5086,7 +5086,7 @@ function routeAIIntent(msg){
   if(/\bseller|vendor\b/i.test(m)){
     const approved=(typeof SELLERS!=='undefined'?SELLERS:[]).filter(s=>s.status==='Approved');
     if(approved.length)addAIMsgHTML(`We have ${approved.length} store seller${approved.length===1?'':'s'}:<br>${approved.map(s=>'• '+s.name).join('<br>')}<br><span style="font-size:11px;color:#666">Tell me a seller's name and I'll show their products!</span>`,'bot');
-    else addAIMsg(`All products are currently sold directly by ${SETTINGS.storeName}.`,'bot');
+    else addAIMsg(`All products are currently sold directly by ${aiBrand()}.`,'bot');
     return true;
   }
 
@@ -5101,7 +5101,7 @@ function routeAIIntent(msg){
   if(/what.*(have|sell|offer|stock)|products? list|categories|catalog/i.test(m)){
     const catList=CATS.filter(c=>c.status==='Active').map(c=>`${c.emoji} ${c.name}`).join(', ');
     const activeOffers=(typeof OFFERS!=='undefined'?OFFERS:[]).filter(o=>o.status==='Active'||!o.status).slice(0,3).map(o=>o.title||o.name).filter(Boolean);
-    addAIMsg(`We're ${SETTINGS.storeName}! 🛋️\nCategories: ${catList}\n`+
+    addAIMsg(`We're ${aiBrand()}! 🛋️\nCategories: ${catList}\n`+
       (activeOffers.length?`Current offers: ${activeOffers.join(', ')}\n`:'')+
       `Free delivery over ${SETTINGS.currencySymbol} ${(SETTINGS.freeDelivery||0).toLocaleString()}, ${SETTINGS.returnDays||7}-day returns, COD/eSewa/Khalti/Bank supported.\nAsk me about any product, category or seller!`,'bot');
     return true;
@@ -5323,7 +5323,7 @@ init();
     <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 14px;border-bottom:1px solid rgba(255,255,255,.2)">
       <div style="display:flex;align-items:center;gap:8px">
         <div style="width:30px;height:30px;border-radius:50%;background:rgba(255,255,255,.2);display:flex;align-items:center;justify-content:center">🤖</div>
-        <div><div style="font-weight:700;font-size:13px">Kharel AI Support</div><div style="font-size:10px;opacity:.8">🟢 Online</div></div>
+        <div><div id="aiHdrName" style="font-weight:700;font-size:13px">AI Support</div><div style="font-size:10px;opacity:.8">🟢 Online</div></div>
       </div>
       <span onclick="toggleChat()" style="cursor:pointer;font-size:18px;opacity:.8">✕</span>
     </div>
@@ -5335,7 +5335,7 @@ init();
   </div>
   <div id="chatTabAI" style="display:flex;flex-direction:column;height:290px">
     <div id="aiMessages" style="flex:1;overflow-y:auto;padding:10px;display:flex;flex-direction:column;gap:6px">
-      <div class="aiMsg bot">👋 Hi! I'm Kharel AI. Ask me anything!</div>
+      <div class="aiMsg bot" id="aiFirstMsg">👋 Hi! Ask me anything!</div>
     </div>
     <div style="padding:8px;border-top:1px solid #eee;display:flex;gap:6px">
       <input id="aiInput" class="inpf" placeholder="Type message..." style="flex:1;padding:7px 10px;font-size:13px;border-radius:20px" onkeydown="if(event.key==='Enter')sendAIMessage()">
@@ -7020,9 +7020,9 @@ function aiStoreData(msg){
   const cats=CATS.filter(c=>c.status==='Active').map(c=>c.name+' ('+(c.desc||'')+')').join('; ');
   const offers=(typeof OFFERS!=='undefined'?OFFERS:[]).filter(o=>o.status==='Active'||!o.status).slice(0,6).map(o=>(o.title||o.name||'')+(o.desc?': '+String(o.desc).slice(0,60):'')).filter(Boolean).join(' | ');
   const sellers=(typeof SELLERS!=='undefined'?SELLERS:[]).filter(s=>s.status==='Approved').map(s=>s.name).join(', ');
-  const prods=_aiPublicProds(msg).map(p=>`- ${p.name} | ${cur}${p.price}${_aiFlash(p)} | ${p.cat} | ${_aiStock(p)} | warranty: ${p.warranty||'n/a'} | seller: ${p.sellerName||SETTINGS.storeName} | ${(p.desc||'').slice(0,80)}`).join('\n');
+  const prods=_aiPublicProds(msg).map(p=>`- ${p.name} | ${cur}${p.price}${_aiFlash(p)} | ${p.cat} | ${_aiStock(p)} | warranty: ${p.warranty||'n/a'} | seller: ${p.sellerName||aiBrand()} | ${(p.desc||'').slice(0,80)}`).join('\n');
   return `STORE DATA (live, ${new Date().toDateString()})
-Store: ${SETTINGS.storeName} | Phone: ${SETTINGS.phone||'n/a'} | Email: ${SETTINGS.email||'n/a'}
+Store: ${aiBrand()} | Phone: ${SETTINGS.phone||'n/a'} | Email: ${SETTINGS.email||'n/a'}
 Delivery: free over ${cur}${SETTINGS.freeDelivery}; standard ${cur}${SETTINGS.stdDelivery}; express ${cur}${SETTINGS.expDelivery}. VAT ${SETTINGS.vat}%.
 Returns: ${SETTINGS.returnDays} days. Payments: Cash on Delivery, eSewa, Khalti, Bank/QR, Card, installments where offered.
 Categories: ${cats}
@@ -7040,9 +7040,10 @@ function aiCustomerData(){
     (mine.length?mine.map(o=>`- ${o.id} | ${o.date} | ${o.status} | payment ${o.pay} (${o.payStatus||'Pending'}) | total ${SETTINGS.currencySymbol}${o.total} | ${items(o)}${o.cancelReq?' | cancel requested':''}`).join('\n'):'(none)');
 }
 function aiCustomerSystem(msg){
-  return `You are "Kharel AI", the support assistant of ${SETTINGS.storeName} (Nepal furniture marketplace).
+  return `You are "${aiBrand()} AI", the support assistant of ${aiBrand()} (Nepal furniture marketplace).
 RULES:
 - SCOPE (strict): you ONLY help with THIS website: its products, prices, stock, offers, orders, delivery, returns, payments, sellers and how to use the site. For anything else (general knowledge, other websites/shops/brands, coding, news, politics, health, homework, jokes, translations, etc.) politely refuse in one short sentence and offer to help with the store instead. Never recommend, compare or mention other stores or websites.
+- GREETING: when the customer greets you (hi, hello, namaste...), greet them by name if known ("Namaste <name>!") and welcome them to ${aiBrand()}. Always call the store "${aiBrand()}" — never use any other or older store name.
 - Reply in the SAME language/script the customer writes in (English, Nepali, Roman Nepali, Hindi/Hinglish). Be warm, short (max ~90 words), no markdown tables.
 - Answer ONLY from the data below. If a product/price/stock/policy is not in the data, say you are not sure — never invent prices, stock, delivery dates or discounts.
 - Stock: say "in stock", "only few left" or "out of stock" (never exact counts).
@@ -7082,6 +7083,7 @@ function _sAIBubble(m){
 }
 function _sAIPaint(){const el=byId('sAIMsgs');if(!el)return;el.innerHTML=_sAI.msgs.map(_sAIBubble).join('');el.scrollTop=el.scrollHeight;}
 function sAIHelp(S){
+  if(_sAI.msgs.length===1&&_sAI.msgs[0].r==='bot')_sAI.msgs[0].t=`Namaste ${S.name}! 🙏 ${aiBrand()} ke seller panel mein aapka swagat hai. Main aapka AI Help hoon — stock, orders, sales ya panel ke baare mein poochiye.`;
   setTimeout(_sAIPaint,0);
   const chip=q=>`<button class="btn sm" style="background:#eee;color:#333" onclick="byId('sAIInput').value='${q}';sendSellerAI()">${q}</button>`;
   return `<div class="dtitle">🤖 AI Help</div>
@@ -7112,8 +7114,8 @@ function sellerAISystem(S){
   const cur=SETTINGS.currencySymbol;
   const ol=orders.slice(0,15).map(o=>_sOrderLine(o,S).line).join('\n');
   const sold=orders.filter(o=>o.status!=='Cancelled').reduce((a,o)=>a+_sOrderLine(o,S).amt,0);
-  return `You are "Kharel AI Help" for SELLERS on ${SETTINGS.storeName}.
-RULES: SCOPE (strict) — only help with this marketplace: the seller's products, stock, orders, sales and how to use the seller panel. For anything else (general knowledge, other websites/shops, coding, news, etc.) politely refuse in one sentence and offer panel help instead; never mention other platforms. Reply in the seller's language/script (English, Nepali, Roman Nepali, Hindi/Hinglish); short and practical (max ~120 words). Use ONLY the data below; never invent numbers. You cannot change anything yourself — guide the seller to the right panel button. For commission/payout/approval disputes tell them to contact admin (${SETTINGS.phone||SETTINGS.email}). You only know THIS seller's data; never discuss other sellers or customers' private details beyond what is below.
+  return `You are "${aiBrand()} AI Help" for SELLERS on ${aiBrand()}.
+RULES: GREETING — when the seller greets you, greet them by their name "${S.name}" and welcome them to ${aiBrand()}; always call the platform "${aiBrand()}", never any older name. SCOPE (strict) — only help with this marketplace: the seller's products, stock, orders, sales and how to use the seller panel. For anything else (general knowledge, other websites/shops, coding, news, etc.) politely refuse in one sentence and offer panel help instead; never mention other platforms. Reply in the seller's language/script (English, Nepali, Roman Nepali, Hindi/Hinglish); short and practical (max ~120 words). Use ONLY the data below; never invent numbers. You cannot change anything yourself — guide the seller to the right panel button. For commission/payout/approval disputes tell them to contact admin (${SETTINGS.phone||SETTINGS.email}). You only know THIS seller's data; never discuss other sellers or customers' private details beyond what is below.
 SELLER: ${S.name} | commission ${S.commission!=null?S.commission+'%':'n/a'} | status ${S.status}
 ${_S_GUIDE}
 THEIR PRODUCTS (name | price | stock | approval):
@@ -7124,6 +7126,7 @@ Approx total sales (non-cancelled, list prices): ${cur}${sold}`;
 }
 function sellerAILocal(msg,S){
   const m=msg.toLowerCase(),{prods,orders}=_sMine(S),cur=SETTINGS.currencySymbol;
+  if(/^\s*(hi+|hello+|hey+|namaste|namaskar|good (morning|evening|afternoon))\b/.test(m))return `Namaste ${S.name}! 🙏 ${aiBrand()} mein aapka swagat hai. Main aapki kya madad kar sakta hoon?`;
   if(/low|kam|stock|maal|saman/.test(m)&&!/how|kaise|kasari|add/.test(m)){
     const low=prods.filter(p=>(p.stock||0)<6);
     return low.length?'⚠️ Low / out of stock:\n'+low.map(p=>`• ${p.name}: ${p.stock}`).join('\n'):'✅ Sab products ka stock theek hai (6 se zyada).';
@@ -7291,6 +7294,31 @@ async function heroSave(){
   };
 })();
 heroStart();
+
+// ═══════════ AI: use the NEW brand name + greet people by name ═══════════
+function aiBrand(){return (typeof siteName==='function'&&siteName())||SETTINGS.storeName||'Our Store';}
+function aiCustName(){return (loggedCust&&loggedCust.name)?String(loggedCust.name).trim():'';}
+function aiGreeting(){
+  const n=aiCustName();
+  return `Namaste${n?' '+n:''}! 🙏 Welcome to ${aiBrand()}. I'm ${aiBrand()} AI — ask me about products, orders, delivery or offers.`;
+}
+function aiApplyBrand(){
+  const h=document.getElementById('aiHdrName');if(h)h.textContent=aiBrand()+' AI Support';
+  const f=document.getElementById('aiFirstMsg');if(f&&aiChatHistory.length===0)f.textContent=aiGreeting();
+}
+getAIFallback=function(msg){
+  const m=msg.toLowerCase().trim();
+  if(/^(hi+|hello+|hey+|namaste|namaskar|good (morning|evening|afternoon))\b/.test(m))return aiGreeting();
+  if(m.includes('return')||m.includes('refund'))return 'Returns within '+(SETTINGS.returnDays||7)+' days. Contact us on WhatsApp!';
+  if(m.includes('deliver'))return 'Free delivery over '+SETTINGS.currencySymbol+' '+(SETTINGS.freeDelivery||5000)+'! Standard: '+SETTINGS.currencySymbol+' '+(SETTINGS.stdDelivery||200)+'.';
+  if(m.includes('pay'))return 'We accept Cash on Delivery, eSewa, Khalti, Cards, and EMI plans.';
+  return 'For help, WhatsApp us at '+(SETTINGS.phone||'our number')+' or use the Agent tab.';
+};
+(function(){
+  const _tc=toggleChat;toggleChat=function(){_tc.apply(this,arguments);aiApplyBrand();};
+  const _ab=applyBrand;applyBrand=function(){_ab.apply(this,arguments);aiApplyBrand();};
+})();
+aiApplyBrand();
 </script>
 </body>
 </html>
