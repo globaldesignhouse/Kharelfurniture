@@ -7501,6 +7501,112 @@ function renderAdminMedia(el){
     _sp();
   };
 })();
+
+// ═══════════════ FIX 1: homepage search box ma admin ka email/text auto-fill na ho ═══════════════
+(function(){
+  const q=byId('searchQ');if(!q)return;
+  q.setAttribute('type','search');q.setAttribute('name','q_'+Math.random().toString(36).slice(2,7));
+  q.setAttribute('autocomplete','off');q.setAttribute('autocapitalize','off');q.setAttribute('spellcheck','false');q.setAttribute('readonly','readonly');
+  let typed=false;
+  q.addEventListener('input',e=>{if(e.isTrusted)typed=true;});
+  q.addEventListener('focus',()=>q.removeAttribute('readonly')); // readonly trick: browser autofill ruk jata hai
+  const wipe=()=>{if(!typed&&q.value)q.value='';};
+  wipe();[100,400,1000,2500].forEach(t=>setTimeout(wipe,t));
+  window.addEventListener('pageshow',()=>{typed=false;wipe();});
+})();
+
+// ═══════════════ FIX 2: Reset Password — account search/filter + sahi password change ═══════════════
+function _apAccounts(){
+  const a=[{v:'adm',t:'admin',label:'👤 Admin (my own password)',hay:'admin my own'}];
+  (EMPS||[]).forEach(e=>a.push({v:'emp:'+e.id,t:'employee',label:'👷 '+e.name+' — '+(e.username||e.email||''),hay:[e.name,e.email,e.username,e.phone].join(' ')}));
+  (SELLERS||[]).forEach(s=>a.push({v:'sel:'+s.email,t:'seller',label:'🏪 '+s.name+' — '+s.email,hay:[s.name,s.email,s.phone,s.storeName].join(' ')}));
+  (CUSTS||[]).filter(c=>c.email).forEach(c=>a.push({v:'cus:'+c.email,t:'customer',label:'🛍️ '+c.name+' — '+c.email,hay:[c.name,c.email,c.phone].join(' ')}));
+  return a;
+}
+function apFilter(){
+  const q=(byId('apQ').value||'').toLowerCase().trim(),t=byId('apT').value,sel=byId('apUser'),prev=sel.value;
+  const all=_apAccounts().filter(x=>(t==='all'||x.t===t)&&(!q||x.hay.toLowerCase().includes(q)||x.label.toLowerCase().includes(q)));
+  const shown=all.slice(0,150);
+  sel.innerHTML=shown.map(x=>`<option value="${_esc(x.v)}"${x.v===prev?' selected':''}>${_esc(x.label)}</option>`).join('')||'<option value="" disabled>Koi account nahi mila</option>';
+  byId('apCount').textContent=all.length+' account'+(all.length===1?'':'s')+(all.length>150?' (pehle 150 dikh rahe hain, search narrow karo)':'');
+  if(sel.value&&!shown.some(x=>x.v===sel.value))sel.value='';
+  apPick();
+}
+function apPick(){
+  const v=byId('apUser').value;
+  byId('apCurWrap').style.display=v==='adm'?'block':'none';
+  const x=_apAccounts().find(y=>y.v===v);
+  byId('apSelTxt').textContent=x?'Selected: '+x.label.replace(/^\S+\s/,''):'Koi account select nahi hai';
+}
+openAdminPassReset=function(){
+  const el=byId('mAdminPassReset');if(!el)return;
+  el.innerHTML=`<div class="mbox" style="max-width:460px;max-height:92vh;overflow-y:auto">
+   <div style="font-size:16px;font-weight:800;margin-bottom:12px">🔑 Reset Password</div>
+   <label style="font-size:12px;font-weight:600">Account search (name / email / phone)</label>
+   <input class="inpf" id="apQ" type="search" autocomplete="off" placeholder="🔍 Type name ya email..." oninput="apFilter()" style="margin:5px 0 8px">
+   <div style="display:flex;gap:8px;align-items:center;margin-bottom:6px">
+     <select class="inpf" id="apT" onchange="apFilter()" style="flex:1"><option value="all">All</option><option value="seller">Sellers</option><option value="customer">Customers</option><option value="employee">Employees</option><option value="admin">Admin</option></select>
+     <span id="apCount" style="font-size:12px;color:#666;white-space:nowrap"></span>
+   </div>
+   <select class="inpf" id="apUser" size="6" onchange="apPick()" style="margin:0 0 6px;height:150px"></select>
+   <div id="apSelTxt" style="font-size:12px;color:#e65100;font-weight:600;margin-bottom:10px"></div>
+   <div id="apCurWrap" style="display:none"><label style="font-size:12px;font-weight:600">Current admin password *</label><input class="inpf" id="apCur" type="password" autocomplete="current-password" style="margin:5px 0 10px"></div>
+   <label style="font-size:12px;font-weight:600">New password * (min 6 characters)</label><input class="inpf" id="apNew" type="text" autocomplete="off" style="margin:5px 0 10px" placeholder="New password">
+   <label style="font-size:12px;font-weight:600">Confirm new password *</label><input class="inpf" id="apConf" type="text" autocomplete="off" style="margin:5px 0 10px" placeholder="Repeat password">
+   <div id="apMsg" style="font-size:12px;margin-bottom:10px;display:none"></div>
+   <div style="display:flex;gap:8px"><button onclick="adminDoPassReset()" class="btn red" style="flex:1">Change Password</button><button onclick="byId('mAdminPassReset').style.display='none'" class="btn" style="background:#eee;color:#333;flex:1">Close</button></div>
+   <div style="margin-top:14px;border-top:1px solid #eee;padding-top:12px"><div style="font-size:12px;color:#666;margin-bottom:6px">Seller / customer ko email se reset link bhi bhej sakte ho:</div>
+   <button onclick="adminSendEmailReset()" style="background:#ff6f00;color:#fff;border:none;padding:10px 16px;border-radius:6px;cursor:pointer;font-size:13px;width:100%">📧 Send reset email</button></div></div>`;
+  el.style.display='flex';apFilter();setTimeout(()=>byId('apQ')&&byId('apQ').focus(),50);
+};
+adminDoPassReset=async function(){
+  const v=byId('apUser').value,np=byId('apNew').value,cf=byId('apConf').value;
+  if(!v)return _apSay('⚠️ Pehle list se account select karo.');
+  if(np.length<6)return _apSay('⚠️ Password kam se kam 6 characters ka ho.');
+  if(np!==cf)return _apSay('⚠️ Dono password match nahi karte.');
+  const isEmp=v.startsWith('emp:'),email0=v==='adm'?null:(isEmp?(EMPS.find(x=>x.id===v.slice(4))||{}).email:v.slice(4));
+  try{
+    if(v==='adm'){
+      const cp=byId('apCur').value;if(!cp)return _apSay('⚠️ Apna current admin password daalo.');
+      const u=auth.currentUser;if(!u||!u.email)return _apSay('❌ Admin ka email login nahi mila. Logout karke dobara login karo.');
+      await u.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(u.email,cp));
+      await u.updatePassword(np);
+      _apSay('✅ Admin password change ho gaya. Agli baar naye password se login karo.',true);
+    }else{
+      if(isEmp&&!email0)return _apSay('❌ Employee nahi mila.');
+      if(!firebase.functions)throw {code:'nofn'};
+      const e=isEmp?EMPS.find(x=>x.id===v.slice(4)):null;
+      const r=await firebase.functions().httpsCallable('adminSetPassword')({email:email0,password:np,create:isEmp});
+      if(isEmp&&r.data&&r.data.uid){
+        e.uid=r.data.uid;await _empRegister(e,r.data.uid);
+        await db.collection('employees').doc(e.id).update({uid:r.data.uid,needsReset:firebase.firestore.FieldValue.delete()});
+      }
+      _apSay('✅ '+email0+' ka password change ho gaya. Ab wo naye password se login kar sakta hai.',true);
+    }
+    byId('apNew').value='';byId('apConf').value='';if(byId('apCur'))byId('apCur').value='';
+  }catch(e){
+    const c=(e&&e.code)||'';
+    if(c==='auth/wrong-password'||c==='auth/invalid-credential')return _apSay('❌ Current admin password galat hai.');
+    if(c==='auth/requires-recent-login')return _apSay('❌ Logout karke dobara login karo, phir try karo.');
+    if(c==='functions/permission-denied')return _apSay('❌ Sirf admin account ye kar sakta hai.');
+    if(c==='nofn'||/not-found|unavailable|internal|unimplemented/.test(c)){
+      // Cloud Function deploy nahi hai -> seller/customer ko automatically reset email bhej do
+      if(!isEmp&&email0){
+        try{await auth.sendPasswordResetEmail(email0);
+          return _apSay('ℹ️ Direct password change ke liye Cloud Function "adminSetPassword" deploy karna padta hai (abhi deploy nahi hai). Isliye '+email0+' ko password reset email bhej diya — us link se wo khud naya password set karega.',true);}
+        catch(e2){return _apSay('❌ Email bhi nahi gaya: '+(e2.message||e2.code));}
+      }
+      return _apSay('❌ Employee ka password badalne ke liye Cloud Function "adminSetPassword" deploy karna zaroori hai (functions-adminSetPassword.js file).');
+    }
+    _apSay('❌ Failed: '+(e.message||c));
+  }
+};
+adminSendEmailReset=function(){
+  const v=byId('apUser').value;
+  if(!v||v==='adm'||v.startsWith('emp:'))return _apSay('⚠️ Seller ya customer select karo (wo email se login karte hain).');
+  const email=v.slice(4);
+  auth.sendPasswordResetEmail(email).then(()=>_apSay('✅ Reset link bhej diya: '+email,true)).catch(e=>_apSay('❌ '+(e.message||e.code)));
+};
 </script>
 </body>
 </html>
