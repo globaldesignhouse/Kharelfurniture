@@ -1140,7 +1140,7 @@ function splitPhoneCC(full){
 // gives you this URL. Until you set it, the chat still works fine using its
 // built-in local answers (products, orders, sellers, catalog) — only the
 // open-ended "ask me anything" replies need this to be filled in.
-const AI_PROXY_URL='PASTE_YOUR_CLOUD_FUNCTION_URL_HERE';
+const AI_PROXY_URL='/ai-proxy.php';
 
 let SETTINGS={
   storeName:'kharelfurniture Nepal',email:'support@kharelfurniture.com.np',phone:'01-4XXXXXX',
@@ -5652,7 +5652,7 @@ function curSeller(){
   if(!SELLER_CTX)return null;
   return SELLERS.find(x=>x.id===SELLER_CTX.id)||(loggedSeller&&loggedSeller.id===SELLER_CTX.id?loggedSeller:null);
 }
-const _S_TABS=[['Overview','📊 Overview'],['Products','📦 Products'],['Orders','📋 Orders'],['Stock','📦 Stock'],['SalesReport','📈 Sales Report'],['Messages','💬 Messages'],['Customers','👥 Customers'],['Employees','👷 Employees'],['FlashSale','⚡ Flash Sale'],['Coupons','🎟️ Coupons'],['Categories','📂 Categories'],['Settings','⚙️ Settings']];
+const _S_TABS=[['Overview','📊 Overview'],['Products','📦 Products'],['Orders','📋 Orders'],['Stock','📦 Stock'],['AIHelp','🤖 AI Help'],['SalesReport','📈 Sales Report'],['Messages','💬 Messages'],['Customers','👥 Customers'],['Employees','👷 Employees'],['FlashSale','⚡ Flash Sale'],['Coupons','🎟️ Coupons'],['Categories','📂 Categories'],['Settings','⚙️ Settings']];
 function renderSellerDashboard(){
   if(!SELLER_CTX||!SELLER_CTX.byAdmin){
     if(!loggedSeller)return;
@@ -5688,7 +5688,7 @@ function renderSellerTab(){
   if(_inboxFor!==S.id)startInbox();
   const _un=_threads.filter(t=>t.unreadSeller).length;
   byId('sellerSide').innerHTML=_S_TABS.map(([k,l])=>`<div class="smitem ${k===curSTab?'on':''}" onclick="sTab('${k}')">${l}${k==='Messages'&&_un?` <span style="background:#ff6f00;color:#fff;border-radius:10px;padding:0 7px;font-size:11px;font-weight:700">${_un}</span>`:''}</div>`).join('');
-  const R={Overview:sOverview,Products:sProducts,Orders:sOrders,Stock:sStock,SalesReport:sReport,Messages:sMessages,Customers:sCustomers,Employees:sEmployees,FlashSale:sFlash,Coupons:sCoupons,Categories:sCategories,Settings:sSettings}[curSTab]||sOverview;
+  const R={Overview:sOverview,Products:sProducts,Orders:sOrders,Stock:sStock,AIHelp:sAIHelp,SalesReport:sReport,Messages:sMessages,Customers:sCustomers,Employees:sEmployees,FlashSale:sFlash,Coupons:sCoupons,Categories:sCategories,Settings:sSettings}[curSTab]||sOverview;
   el.innerHTML=(byAdm?`<div style="background:#fff3e0;border-left:4px solid #ff6f00;padding:10px 14px;border-radius:6px;margin-bottom:14px;font-size:13px">👁️ You are viewing <b>${_esc(S.name)}</b>'s complete dashboard as Admin. Everything shown here belongs to this seller only.</div>`:'')+R(S);
 }
 // helpers: seller scoped data
@@ -6994,6 +6994,303 @@ async function reconcileStockRestores(){
   }finally{_rcBusy=false;}
 }
 setInterval(()=>{try{reconcileStockRestores();}catch(e){}},15000);
+
+// ═══════════ AI SUPPORT v2 — customers + sellers (live store data) ═══════════
+// Server side: ai-proxy.php (API key never in this file).
+function aiOn(){return !!AI_PROXY_URL&&AI_PROXY_URL.indexOf('PASTE_')<0;}
+async function aiCall(system,messages,maxTok){
+  const r=await fetch(AI_PROXY_URL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({max_tokens:maxTok||350,system,messages})});
+  if(!r.ok)throw new Error('ai '+r.status);
+  const d=await r.json();
+  const t=d&&d.content&&d.content[0]&&d.content[0].text;
+  if(!t)throw new Error('empty');
+  return t;
+}
+function _aiStock(p){const s=p.stock||0;return s<=0?'OUT OF STOCK':s<6?'only few left':'in stock';}
+function _aiFlash(p){return (p.flashPct&&(!p.flashEnd||new Date(p.flashEnd)>new Date()))?` (flash sale ${p.flashPct}% off)`:'';}
+function _aiPublicProds(msg){
+  const ok=PRODS.filter(p=>!p.approval||p.approval==='Approved');
+  if(ok.length<=70)return ok;
+  const w=(msg||'').toLowerCase().split(/\W+/).filter(x=>x.length>2);
+  const sc=p=>w.reduce((a,x)=>a+((p.name+' '+p.cat).toLowerCase().includes(x)?1:0),0);
+  return ok.slice().sort((a,b)=>sc(b)-sc(a)).slice(0,70);
+}
+function aiStoreData(msg){
+  const cur=SETTINGS.currencySymbol||'Rs.';
+  const cats=CATS.filter(c=>c.status==='Active').map(c=>c.name+' ('+(c.desc||'')+')').join('; ');
+  const offers=(typeof OFFERS!=='undefined'?OFFERS:[]).filter(o=>o.status==='Active'||!o.status).slice(0,6).map(o=>(o.title||o.name||'')+(o.desc?': '+String(o.desc).slice(0,60):'')).filter(Boolean).join(' | ');
+  const sellers=(typeof SELLERS!=='undefined'?SELLERS:[]).filter(s=>s.status==='Approved').map(s=>s.name).join(', ');
+  const prods=_aiPublicProds(msg).map(p=>`- ${p.name} | ${cur}${p.price}${_aiFlash(p)} | ${p.cat} | ${_aiStock(p)} | warranty: ${p.warranty||'n/a'} | seller: ${p.sellerName||SETTINGS.storeName} | ${(p.desc||'').slice(0,80)}`).join('\n');
+  return `STORE DATA (live, ${new Date().toDateString()})
+Store: ${SETTINGS.storeName} | Phone: ${SETTINGS.phone||'n/a'} | Email: ${SETTINGS.email||'n/a'}
+Delivery: free over ${cur}${SETTINGS.freeDelivery}; standard ${cur}${SETTINGS.stdDelivery}; express ${cur}${SETTINGS.expDelivery}. VAT ${SETTINGS.vat}%.
+Returns: ${SETTINGS.returnDays} days. Payments: Cash on Delivery, eSewa, Khalti, Bank/QR, Card, installments where offered.
+Categories: ${cats}
+Current offers: ${offers||'none listed'}
+Seller shops: ${sellers||'only the main store'}
+Products (name | price | category | availability | warranty | seller | info):
+${prods}`;
+}
+function aiCustomerData(){
+  const u=auth.currentUser;
+  if(!u)return 'CUSTOMER: not identified.';
+  const mine=ORDERS.filter(o=>o.uid===u.uid).slice(0,5);
+  const items=o=>(o.items||[]).map(i=>{const p=PRODS.find(x=>x.id==i.pid);return (p?p.name:'item')+' x'+i.qty;}).join(', ');
+  return `CUSTOMER: ${loggedCust?loggedCust.name+' (logged in)':'guest'}.\nTheir own recent orders:\n`+
+    (mine.length?mine.map(o=>`- ${o.id} | ${o.date} | ${o.status} | payment ${o.pay} (${o.payStatus||'Pending'}) | total ${SETTINGS.currencySymbol}${o.total} | ${items(o)}${o.cancelReq?' | cancel requested':''}`).join('\n'):'(none)');
+}
+function aiCustomerSystem(msg){
+  return `You are "Kharel AI", the support assistant of ${SETTINGS.storeName} (Nepal furniture marketplace).
+RULES:
+- SCOPE (strict): you ONLY help with THIS website: its products, prices, stock, offers, orders, delivery, returns, payments, sellers and how to use the site. For anything else (general knowledge, other websites/shops/brands, coding, news, politics, health, homework, jokes, translations, etc.) politely refuse in one short sentence and offer to help with the store instead. Never recommend, compare or mention other stores or websites.
+- Reply in the SAME language/script the customer writes in (English, Nepali, Roman Nepali, Hindi/Hinglish). Be warm, short (max ~90 words), no markdown tables.
+- Answer ONLY from the data below. If a product/price/stock/policy is not in the data, say you are not sure — never invent prices, stock, delivery dates or discounts.
+- Stock: say "in stock", "only few left" or "out of stock" (never exact counts).
+- You cannot place, change or cancel orders yourself. Explain the steps: track from the Orders page; Pending orders can be cancelled by the customer; for other changes ask them to use the Agent tab or call ${SETTINGS.phone||'the store'}.
+- For order status of a specific ID that is not in their list, ask them to type: track my order ORD-xx (the system looks it up).
+- Never share other customers' or sellers' private data.
+- If you cannot help, the customer is upset, or it concerns payment/refund disputes, end your reply with the exact token [[AGENT]].
+${aiStoreData(msg)}
+${aiCustomerData()}`;
+}
+let _aiBusy=false;
+async function sendAIMessage(){
+  const inp=document.getElementById('aiInput');if(!inp||_aiBusy)return;
+  const msg=inp.value.trim().slice(0,500);if(!msg)return;inp.value='';
+  addAIMsg(msg,'user');aiChatHistory.push({role:'user',content:msg});
+  const trackIntent=aiPendingTrackOrder||/track|order status|my order|mero order|order kaha/i.test(msg);
+  if(!aiOn()||trackIntent){
+    if(routeAIIntent(msg)){aiChatHistory.push({role:'assistant',content:'(answered from live store data)'});return;}
+    if(!aiOn()){addAIMsg(getAIFallback(msg),'bot');return;}
+  }
+  _aiBusy=true;const typingEl=addAIMsg('typing...','typing');
+  try{
+    let reply=await aiCall(aiCustomerSystem(msg),aiChatHistory.slice(-8),350);
+    const hand=/\[\[AGENT\]\]/.test(reply);reply=reply.replace(/\[\[AGENT\]\]/g,'').trim();
+    typingEl.remove();addAIMsg(reply,'bot');aiChatHistory.push({role:'assistant',content:reply});
+    if(hand)addAIMsgHTML(`<button onclick="switchChatTab('human')" style="background:#1a237e;color:#fff;border:none;padding:6px 12px;border-radius:14px;font-size:12px;cursor:pointer">👤 Talk to a human agent →</button>`,'bot');
+  }catch(e){console.warn('AI',e);typingEl.remove();
+    if(!routeAIIntent(msg))addAIMsg(getAIFallback(msg),'bot');}
+  finally{_aiBusy=false;}
+}
+
+// ── Seller AI help (own data only) ──
+const _sAI={msgs:[{r:'bot',t:'Namaste! Main aapka AI Help hoon. Apne stock, orders, sales ya panel ke kisi bhi option ke baare mein poochiye.'}],hist:[],busy:false};
+function _sAIBubble(m){
+  const me=m.r==='me';
+  return `<div style="align-self:${me?'flex-end':'flex-start'};max-width:85%;padding:8px 12px;border-radius:12px;font-size:13px;line-height:1.5;background:${me?'#c62828':'#f1f3f4'};color:${me?'#fff':'#222'}">${_esc(m.t).replace(/\n/g,'<br>')}</div>`;
+}
+function _sAIPaint(){const el=byId('sAIMsgs');if(!el)return;el.innerHTML=_sAI.msgs.map(_sAIBubble).join('');el.scrollTop=el.scrollHeight;}
+function sAIHelp(S){
+  setTimeout(_sAIPaint,0);
+  const chip=q=>`<button class="btn sm" style="background:#eee;color:#333" onclick="byId('sAIInput').value='${q}';sendSellerAI()">${q}</button>`;
+  return `<div class="dtitle">🤖 AI Help</div>
+  <div class="panel" style="padding:12px">
+    <div id="sAIMsgs" style="height:380px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding:4px"></div>
+    <div style="display:flex;flex-wrap:wrap;gap:6px;margin:10px 0">${chip('Low stock products')}${chip('Pending orders')}${chip('My sales summary')}${chip('How to add stock?')}${chip('How to cancel an order?')}</div>
+    <div style="display:flex;gap:6px"><input id="sAIInput" class="inpf" placeholder="Apna sawal likhiye..." maxlength="500" style="flex:1" onkeydown="if(event.key==='Enter')sendSellerAI()"><button class="btn green" onclick="sendSellerAI()">Send</button></div>
+    <div style="font-size:11px;color:#888;margin-top:6px">AI sirf aapka apna data dekhta hai aur guide karta hai — wo khud koi order ya stock change nahi karta.</div>
+  </div>`;
+}
+function _sMine(S){
+  const prods=PRODS.filter(p=>p.sellerId===S.id);
+  const orders=ORDERS.filter(o=>(o.sellerIds||[]).includes(S.id));
+  return {prods,orders};
+}
+function _sOrderLine(o,S){
+  const own=(o.items||[]).filter(i=>{const p=PRODS.find(x=>x.id==i.pid);return p&&p.sellerId===S.id;});
+  const t=own.reduce((a,i)=>{const p=PRODS.find(x=>x.id==i.pid);return a+(p?p.price*i.qty:0);},0);
+  return {line:`- ${o.id} | ${o.date} | ${o.status} | customer ${o.customer||''} | payment ${o.pay} (${o.payStatus||'Pending'}) | your items: ${own.map(i=>{const p=PRODS.find(x=>x.id==i.pid);return (p?p.name:'item')+' x'+i.qty;}).join(', ')} | approx ${SETTINGS.currencySymbol}${t}${o.amtEdited?' | amount edited':''}${o.cancelReq?' | cancel requested':''}`,amt:t};
+}
+const _S_GUIDE=`SELLER PANEL GUIDE:
+- Products tab: add a product (goes to admin for approval, status Pending). Editing price/name/details sends it back to Pending; stock-only changes do not.
+- Orders tab per order: Print Invoice, PDF, WhatsApp, Edit Customer Info, Edit Amount (only if all items in the order are yours), Cancel Order (if the order has other sellers' items, it only sends a cancel request to admin). Delivered or cancelled orders cannot be cancelled.
+- Stock tab: Add (new stock received, with date and note), Adjust (set the correct counted quantity), date-wise ledger (opening, added, sold, returned, closing), CSV download. Cancelled orders return stock automatically.
+- Sales Report, Flash Sale, Coupons, Messages tabs also exist. Payouts and commission are handled by admin.`;
+function sellerAISystem(S){
+  const {prods,orders}=_sMine(S);
+  const cur=SETTINGS.currencySymbol;
+  const ol=orders.slice(0,15).map(o=>_sOrderLine(o,S).line).join('\n');
+  const sold=orders.filter(o=>o.status!=='Cancelled').reduce((a,o)=>a+_sOrderLine(o,S).amt,0);
+  return `You are "Kharel AI Help" for SELLERS on ${SETTINGS.storeName}.
+RULES: SCOPE (strict) — only help with this marketplace: the seller's products, stock, orders, sales and how to use the seller panel. For anything else (general knowledge, other websites/shops, coding, news, etc.) politely refuse in one sentence and offer panel help instead; never mention other platforms. Reply in the seller's language/script (English, Nepali, Roman Nepali, Hindi/Hinglish); short and practical (max ~120 words). Use ONLY the data below; never invent numbers. You cannot change anything yourself — guide the seller to the right panel button. For commission/payout/approval disputes tell them to contact admin (${SETTINGS.phone||SETTINGS.email}). You only know THIS seller's data; never discuss other sellers or customers' private details beyond what is below.
+SELLER: ${S.name} | commission ${S.commission!=null?S.commission+'%':'n/a'} | status ${S.status}
+${_S_GUIDE}
+THEIR PRODUCTS (name | price | stock | approval):
+${prods.map(p=>`- ${p.name} | ${cur}${p.price} | stock ${p.stock} | ${p.approval||'Approved'}`).join('\n')||'(none)'}
+THEIR ORDERS (latest 15 of ${orders.length}):
+${ol||'(none)'}
+Approx total sales (non-cancelled, list prices): ${cur}${sold}`;
+}
+function sellerAILocal(msg,S){
+  const m=msg.toLowerCase(),{prods,orders}=_sMine(S),cur=SETTINGS.currencySymbol;
+  if(/low|kam|stock|maal|saman/.test(m)&&!/how|kaise|kasari|add/.test(m)){
+    const low=prods.filter(p=>(p.stock||0)<6);
+    return low.length?'⚠️ Low / out of stock:\n'+low.map(p=>`• ${p.name}: ${p.stock}`).join('\n'):'✅ Sab products ka stock theek hai (6 se zyada).';
+  }
+  if(/pending|new order|naya order|nayaa/.test(m)){
+    const p=orders.filter(o=>o.status==='Pending');return `📋 Pending orders: ${p.length}`+(p.length?'\n'+p.slice(0,8).map(o=>'• '+o.id+' — '+(o.customer||'')).join('\n'):'');
+  }
+  if(/sale|sales|bikri|revenue|summary/.test(m)){
+    const ok=orders.filter(o=>o.status!=='Cancelled');return `📈 Orders: ${orders.length} (cancelled ${orders.length-ok.length})\nApprox sales: ${cur} ${ok.reduce((a,o)=>a+_sOrderLine(o,S).amt,0).toLocaleString()}`;
+  }
+  if(/add.*stock|stock.*add|stock kaise|stock kasari/.test(m))return 'Stock tab kholiye → product ki row mein ➕ Add dabaiye → quantity, date aur note daaliye → Save. Galat count ho to ⚖️ se sahi quantity set karein.';
+  if(/cancel/.test(m))return 'Orders tab → order card par 🚫 Cancel Order dabaiye aur reason likhiye. Agar order mein dusre seller ke items bhi hain to request admin ko jaati hai.';
+  if(/print|invoice/.test(m))return 'Orders tab → order card par 🖨️ Print Invoice (ya 📥 PDF / 📱 WhatsApp) dabaiye. Amount ya customer info badalni ho to pehle 💰 Edit Amount / ✏️ Edit Customer Info karein.';
+  return 'AI abhi available nahi hai. Aap "Low stock", "Pending orders", "My sales summary" ya "How to add stock" poochh sakte hain.';
+}
+async function sendSellerAI(){
+  const inp=byId('sAIInput');if(!inp||_sAI.busy)return;
+  const msg=inp.value.trim().slice(0,500);if(!msg)return;inp.value='';
+  const S=(typeof curSeller==='function')?curSeller():null;if(!S)return;
+  _sAI.msgs.push({r:'me',t:msg});_sAI.hist.push({role:'user',content:msg});
+  _sAI.msgs.push({r:'bot',t:'…'});_sAIPaint();_sAI.busy=true;
+  let reply;
+  try{reply=aiOn()?await aiCall(sellerAISystem(S),_sAI.hist.slice(-8),400):sellerAILocal(msg,S);}
+  catch(e){console.warn('sellerAI',e);reply=sellerAILocal(msg,S);}
+  _sAI.msgs.pop();_sAI.msgs.push({r:'bot',t:reply});_sAI.hist.push({role:'assistant',content:reply});
+  _sAI.busy=false;_sAIPaint();
+}
+
+// ═══════════ HOME HERO SLIDER (admin-managed pictures) ═══════════
+// Stored in Firestore: settings/hero  { slides:[{id,url}], interval:seconds }
+(function(){
+  const st=document.createElement('style');
+  st.textContent=`
+  #hero{position:relative;overflow:hidden;min-height:300px}
+  #hero>*:not(.heroSlides):not(.hOverlay):not(.hArrow):not(.hDots){position:relative;z-index:3}
+  .heroSlides,.hOverlay{position:absolute;inset:0;z-index:0}
+  .hOverlay{z-index:1;background:linear-gradient(180deg,rgba(0,0,0,.35),rgba(0,0,0,.55))}
+  .hslide{position:absolute;inset:0;background-size:cover;background-position:center;opacity:0;transition:opacity 1s ease}
+  .hslide.on{opacity:1}
+  .hArrow{position:absolute;top:50%;transform:translateY(-50%);z-index:4;background:rgba(0,0,0,.35);color:#fff;border:none;width:34px;height:34px;border-radius:50%;font-size:18px;cursor:pointer}
+  .hArrow.l{left:10px}.hArrow.r{right:10px}
+  .hDots{position:absolute;top:10px;left:0;right:0;z-index:4;display:flex;gap:6px;justify-content:center}
+  .hDots i{width:8px;height:8px;border-radius:50%;background:rgba(255,255,255,.5);cursor:pointer}
+  .hDots i.on{background:#fff;width:20px;border-radius:6px}
+  @media(max-width:600px){#hero{min-height:260px}.hArrow{display:none}}`;
+  document.head.appendChild(st);
+})();
+// Shown until the admin uploads real pictures (3 designed slides)
+const _HERO_DEFAULT=[
+  {id:'d1',css:'linear-gradient(130deg,#b71c1c,#e53935 55%,#ff6f00)',emoji:'🛋️'},
+  {id:'d2',css:'linear-gradient(130deg,#1a237e,#3949ab 55%,#5c6bc0)',emoji:'🛏️'},
+  {id:'d3',css:'linear-gradient(130deg,#1b5e20,#388e3c 55%,#9ccc65)',emoji:'🍽️'}
+];
+let HERO={slides:[],interval:4},_heroIdx=0,_heroTimer=null,_heroDraft=null;
+function heroStart(){
+  try{
+    db.collection('settings').doc('hero').onSnapshot(d=>{
+      if(d.exists){const x=d.data();HERO={slides:Array.isArray(x.slides)?x.slides:[],interval:+x.interval||4};}
+      heroRender();
+    },e=>{console.warn('hero',e);heroRender();});
+  }catch(e){heroRender();}
+}
+function heroRender(){
+  const h=document.getElementById('hero');if(!h)return;
+  h.querySelectorAll('.heroSlides,.hOverlay,.hArrow,.hDots').forEach(n=>n.remove());
+  const real=(HERO.slides||[]).filter(s=>s&&s.url);
+  const list=real.length?real.map(s=>({img:s.url})):_HERO_DEFAULT.map(s=>({css:s.css,emoji:s.emoji}));
+  const wrap=document.createElement('div');wrap.className='heroSlides';
+  wrap.innerHTML=list.map((s,i)=>`<div class="hslide${i===0?' on':''}" style="${s.img?`background-image:url('${String(s.img).replace(/'/g,'%27')}')`:`background:${s.css}`}"></div>`).join('');
+  const ov=document.createElement('div');ov.className='hOverlay';
+  h.insertBefore(ov,h.firstChild);h.insertBefore(wrap,h.firstChild);
+  if(list.length>1){
+    const dots=document.createElement('div');dots.className='hDots';dots.innerHTML=list.map((_,i)=>`<i class="${i===0?'on':''}" onclick="heroGo(${i})"></i>`).join('');
+    const l=document.createElement('button');l.className='hArrow l';l.textContent='‹';l.onclick=()=>heroGo(_heroIdx-1);
+    const r=document.createElement('button');r.className='hArrow r';r.textContent='›';r.onclick=()=>heroGo(_heroIdx+1);
+    h.appendChild(dots);h.appendChild(l);h.appendChild(r);
+    let x0=null;h.ontouchstart=e=>{x0=e.touches[0].clientX;};
+    h.ontouchend=e=>{if(x0==null)return;const dx=e.changedTouches[0].clientX-x0;if(Math.abs(dx)>40)heroGo(_heroIdx+(dx<0?1:-1));x0=null;};
+  }
+  _heroIdx=0;clearInterval(_heroTimer);
+  const reduce=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if(list.length>1&&!reduce)_heroTimer=setInterval(()=>heroGo(_heroIdx+1),Math.max(2,HERO.interval||4)*1000);
+}
+function heroGo(i){
+  const h=document.getElementById('hero');if(!h)return;
+  const s=h.querySelectorAll('.hslide'),d=h.querySelectorAll('.hDots i');if(!s.length)return;
+  _heroIdx=(i+s.length)%s.length;
+  s.forEach((x,k)=>x.classList.toggle('on',k===_heroIdx));d.forEach((x,k)=>x.classList.toggle('on',k===_heroIdx));
+}
+// ── admin panel ──
+function _heroDr(){if(!_heroDraft)_heroDraft={slides:(HERO.slides||[]).map(s=>({...s})),interval:HERO.interval||4};return _heroDraft;}
+function heroAdminHTML(){
+  const d=_heroDr();
+  const n=d.slides.length;
+  return `<div class="panel" style="padding:18px;margin-bottom:16px">
+    <div style="font-weight:700;margin-bottom:6px">🖼️ Hero Slider Pictures</div>
+    <div style="font-size:12px;color:#666;margin-bottom:12px">Home page ke "Up to 50% OFF" ke peeche pictures slide hongi. <b>1 se 6 pictures</b> jitni chahein daalein. 1 picture ho to slide nahi hogi, 2 ya zyada ho to slide hongi. Khali chhodenge to default designed slides dikhengi.</div>
+    <div style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:12px">
+      ${d.slides.map((s,i)=>`<div style="width:130px;border:1px solid #ddd;border-radius:8px;overflow:hidden;background:#fafafa">
+        <div style="height:80px;background:#eee url('${String(s.url).replace(/'/g,'%27')}') center/cover"></div>
+        <div style="display:flex;justify-content:space-between;padding:4px 6px;font-size:12px">
+          <span>#${i+1}</span>
+          <span><a href="#" onclick="heroMove(${i},-1);return false">◀</a> <a href="#" onclick="heroMove(${i},1);return false">▶</a> <a href="#" style="color:#c62828" onclick="heroDel(${i});return false">🗑️</a></span>
+        </div></div>`).join('')||'<div style="color:#999;font-size:13px">Abhi koi picture nahi — default slides dikh rahi hain.</div>'}
+    </div>
+    <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px">
+      <label class="btn blue sm" style="cursor:pointer">📤 Upload pictures<input type="file" accept="image/*" multiple style="display:none" onchange="heroAddFiles(this)"></label>
+      <input id="heroUrl" class="inpf" placeholder="ya image URL / path (e.g. /images/slide1.jpg)" style="flex:1;min-width:200px">
+      <button class="btn sm" onclick="heroAddUrl()">➕ Add URL</button>
+    </div>
+    <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center">
+      <label style="font-size:13px">Slide speed:
+        <select class="inpf" style="width:auto;display:inline-block" onchange="_heroDr().interval=+this.value">
+          ${[3,4,5,6,8].map(v=>`<option value="${v}"${d.interval===v?' selected':''}>${v} sec</option>`).join('')}
+        </select></label>
+      <button class="btn red" style="padding:9px 20px" onclick="heroSave()">💾 Save Slider (${n} picture${n===1?'':'s'})</button>
+    </div>
+    <div style="font-size:11px;color:#999;margin-top:8px">Tip: wide pictures (landscape, 1600×600) sabse acchi dikhti hain. Upload hui pictures apne aap chhoti (compress) ho jaati hain.</div>
+  </div>`;
+}
+function _heroRefresh(){if(typeof loggedAdmin!=='undefined'&&loggedAdmin&&curATab==='Homepage')renderAdmin('Homepage');}
+function _heroCompress(file){
+  return new Promise((res,rej)=>{
+    const fr=new FileReader();
+    fr.onerror=rej;
+    fr.onload=e=>{const im=new Image();im.onerror=rej;im.onload=()=>{
+      const W=1600,sc=Math.min(1,W/im.width),c=document.createElement('canvas');
+      c.width=Math.round(im.width*sc);c.height=Math.round(im.height*sc);
+      c.getContext('2d').drawImage(im,0,0,c.width,c.height);res(c.toDataURL('image/jpeg',0.68));};im.src=e.target.result;};
+    fr.readAsDataURL(file);
+  });
+}
+async function heroAddFiles(inp){
+  const d=_heroDr(),files=[...inp.files];inp.value='';
+  for(const f of files){
+    if(d.slides.length>=6){toast('⚠️ Max 6 pictures');break;}
+    if(!/^image\//.test(f.type)){toast('⚠️ Sirf image file');continue;}
+    try{d.slides.push({id:'h'+Date.now()+Math.floor(Math.random()*1000),url:await _heroCompress(f)});}
+    catch(e){toast('⚠️ Image load nahi hui');}
+  }
+  _heroRefresh();
+}
+function heroAddUrl(){
+  const d=_heroDr(),v=(byId('heroUrl').value||'').trim();
+  if(!v)return;
+  if(!/^(https?:\/\/|\/)/i.test(v)){toast('⚠️ URL http(s):// ya / se shuru ho');return;}
+  if(d.slides.length>=6){toast('⚠️ Max 6 pictures');return;}
+  d.slides.push({id:'h'+Date.now(),url:v});_heroRefresh();
+}
+function heroDel(i){_heroDr().slides.splice(i,1);_heroRefresh();}
+function heroMove(i,dir){const a=_heroDr().slides,j=i+dir;if(j<0||j>=a.length)return;[a[i],a[j]]=[a[j],a[i]];_heroRefresh();}
+async function heroSave(){
+  const d=_heroDr();
+  const payload={slides:d.slides,interval:d.interval||4,updated:Date.now()};
+  if(JSON.stringify(payload).length>900000){toast('⚠️ Pictures bahut bhaari hain — kam ya chhoti pictures use karein, ya URL se add karein');return;}
+  try{await db.collection('settings').doc('hero').set(payload);HERO={slides:d.slides,interval:payload.interval};_heroDraft=null;heroRender();toast('✅ Hero slider saved!');_heroRefresh();}
+  catch(e){console.error(e);toast('⚠️ Save fail ('+(e.code||e.message)+')');}
+}
+(function(){
+  const _rah=renderAdminHomepage;
+  renderAdminHomepage=function(el){
+    _rah(el);
+    const t=document.createElement('div');t.innerHTML=heroAdminHTML();
+    if(el.children.length>0)el.insertBefore(t.firstElementChild,el.children[1]||null);
+  };
+})();
+heroStart();
 </script>
 </body>
 </html>
