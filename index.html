@@ -525,6 +525,7 @@ img{max-width:100%}
         <div class="smitem" onclick="aTab('Homepage')">🏠 Homepage</div>
         <div class="smitem" onclick="aTab('Products')">📦 Products</div>
         <div class="smitem" onclick="aTab('Orders')">📋 Orders</div>
+        <div class="smitem" onclick="aTab('Stock')">📦 Stock</div>
         <div class="smitem" onclick="aTab('SalesReport')">📊 Sales Report</div>
         <div class="smitem" onclick="aTab('Customers')">👥 Customers</div>
         <div class="smitem" onclick="aTab('Employees')">👷 Employees</div>
@@ -2024,9 +2025,9 @@ async function placeOrder(){
     status:'Pending',
     payStatus,
     date:localDateStr(),address:addr,pay:payInfo,note:'',cancelReq:null,delivery:deliv,storeName:primaryStoreName(ent),advAmt:0,
-    installments:null,instMonths:0};
+    installments:null,instMonths:0,stockDeducted:true,stockQty:Object.fromEntries(ent.map(([pid,qty])=>[String(pid),qty]))};
   ORDERS.unshift(newOrder);
-  saveOrderToFirestore(newOrder);
+  saveOrderWithStock(newOrder);
   if(loggedCust){loggedCust.orders=(loggedCust.orders||0)+1;loggedCust.spent=(loggedCust.spent||0)+sub+ship+vat;saveCustToFirestore(loggedCust);}
   if(appliedCoupon){
     const c=COUPONS.find(x=>x.code===appliedCoupon.code);
@@ -5651,7 +5652,7 @@ function curSeller(){
   if(!SELLER_CTX)return null;
   return SELLERS.find(x=>x.id===SELLER_CTX.id)||(loggedSeller&&loggedSeller.id===SELLER_CTX.id?loggedSeller:null);
 }
-const _S_TABS=[['Overview','📊 Overview'],['Products','📦 Products'],['Orders','📋 Orders'],['SalesReport','📈 Sales Report'],['Messages','💬 Messages'],['Customers','👥 Customers'],['Employees','👷 Employees'],['FlashSale','⚡ Flash Sale'],['Coupons','🎟️ Coupons'],['Categories','📂 Categories'],['Settings','⚙️ Settings']];
+const _S_TABS=[['Overview','📊 Overview'],['Products','📦 Products'],['Orders','📋 Orders'],['Stock','📦 Stock'],['SalesReport','📈 Sales Report'],['Messages','💬 Messages'],['Customers','👥 Customers'],['Employees','👷 Employees'],['FlashSale','⚡ Flash Sale'],['Coupons','🎟️ Coupons'],['Categories','📂 Categories'],['Settings','⚙️ Settings']];
 function renderSellerDashboard(){
   if(!SELLER_CTX||!SELLER_CTX.byAdmin){
     if(!loggedSeller)return;
@@ -5687,7 +5688,7 @@ function renderSellerTab(){
   if(_inboxFor!==S.id)startInbox();
   const _un=_threads.filter(t=>t.unreadSeller).length;
   byId('sellerSide').innerHTML=_S_TABS.map(([k,l])=>`<div class="smitem ${k===curSTab?'on':''}" onclick="sTab('${k}')">${l}${k==='Messages'&&_un?` <span style="background:#ff6f00;color:#fff;border-radius:10px;padding:0 7px;font-size:11px;font-weight:700">${_un}</span>`:''}</div>`).join('');
-  const R={Overview:sOverview,Products:sProducts,Orders:sOrders,SalesReport:sReport,Messages:sMessages,Customers:sCustomers,Employees:sEmployees,FlashSale:sFlash,Coupons:sCoupons,Categories:sCategories,Settings:sSettings}[curSTab]||sOverview;
+  const R={Overview:sOverview,Products:sProducts,Orders:sOrders,Stock:sStock,SalesReport:sReport,Messages:sMessages,Customers:sCustomers,Employees:sEmployees,FlashSale:sFlash,Coupons:sCoupons,Categories:sCategories,Settings:sSettings}[curSTab]||sOverview;
   el.innerHTML=(byAdm?`<div style="background:#fff3e0;border-left:4px solid #ff6f00;padding:10px 14px;border-radius:6px;margin-bottom:14px;font-size:13px">👁️ You are viewing <b>${_esc(S.name)}</b>'s complete dashboard as Admin. Everything shown here belongs to this seller only.</div>`:'')+R(S);
 }
 // helpers: seller scoped data
@@ -6759,10 +6760,240 @@ function sellerEditInfo(oid){
     const oid=editCustOrderId;
     const o=ORDERS.find(x=>x.id===oid);
     _old();
-    if(o){db.collection('orderTrack').doc(oid).set({customer:o.customer},{merge:true}).catch(()=>{});}
     _ordRefresh();
   };
 })();
+
+// ═══════════ STOCK MANAGEMENT (Admin + Seller) ═══════════
+// Collection: stockLogs  (immutable ledger: in / adjust / return)
+// Sales are read from orders (order.stockDeducted===true). Stock itself lives in products/{id}.stock
+let STOCKLOGS=[],_slUnsub=null,_slKey='';
+const _SK={from:'',to:'',pid:'all',seller:'all'};
+function _stockBy(){
+  if(isAdminUser())return 'Admin';
+  const S=(typeof curSeller==='function')?curSeller():null;
+  return S?('Seller '+S.name):'Staff';
+}
+function startStockLogs(){
+  const u=auth.currentUser;if(!u)return;
+  const key=(isAdminUser()?'A':'S')+u.uid;
+  if(_slKey===key)return;
+  if(_slUnsub){_slUnsub();_slUnsub=null;}
+  _slKey=key;STOCKLOGS=[];
+  const q=isAdminUser()?db.collection('stockLogs'):db.collection('stockLogs').where('sellerId','==',u.uid);
+  _slUnsub=q.onSnapshot(sn=>{STOCKLOGS=sn.docs.map(d=>d.data());_stockRefresh();},
+    e=>{console.error('stockLogs',e);toast('⚠️ Stock logs load nahi hue — Firestore rules publish karo');});
+}
+function _stockRefresh(){
+  if(typeof loggedAdmin!=='undefined'&&loggedAdmin&&curATab==='Stock')renderAdmin('Stock');
+  const pg=byId('pg-seller');
+  if(pg&&pg.classList.contains('on')&&curSTab==='Stock')renderSellerTab();
+}
+function _stockEntry(p,type,qty,before,after,date,note){
+  const u=auth.currentUser;
+  return {id:'SL'+Date.now()+Math.floor(Math.random()*1000),pid:p.id,pname:p.name,sellerId:p.sellerId||'admin',
+    type,qty,before,after,date:date||localDateStr(),ts:Date.now(),by:_stockBy(),byUid:u?u.uid:'',note:note||''};
+}
+// log only (stock already saved by product form)
+function _stockLogDirect(p,type,qty,before,note){
+  const e=_stockEntry(p,type,qty,before,before+qty,null,note);
+  db.collection('stockLogs').doc(e.id).set(e).catch(err=>console.error('stock log',err));
+  STOCKLOGS.push(e);
+}
+// change stock by delta (+/-) and write ledger entry in one batch
+async function stockApply(p,type,delta,date,note){
+  const before=p.stock||0,after=before+delta;
+  if(after<0){toast('⚠️ Stock negative nahi ho sakta');return false;}
+  const e=_stockEntry(p,type,delta,before,after,date,note);
+  const b=db.batch();
+  b.update(db.collection('products').doc(String(p.id)),{stock:firebase.firestore.FieldValue.increment(delta)});
+  b.set(db.collection('stockLogs').doc(e.id),e);
+  try{await b.commit();}
+  catch(err){console.error(err);toast('⚠️ Stock save fail ('+(err.code||err.message)+') — Firestore rules publish karo');return false;}
+  p.stock=after;STOCKLOGS.push(e);
+  return true;
+}
+// ── modal ──
+function ensureStockModal(){
+  if(byId('mStock'))return;
+  const d=document.createElement('div');d.id='mStock';d.className='overlay hidden';
+  d.innerHTML=`<div class="modal" style="max-width:420px"><button class="mclose" onclick="cm('mStock')">×</button>
+  <h3 id="msTitle" style="margin-bottom:6px"></h3><div id="msInfo" style="font-size:13px;color:#555;margin-bottom:12px"></div>
+  <div class="mfield"><label id="msQtyLbl"></label><input id="ms_qty" type="number" min="0" step="1"></div>
+  <div class="mfield"><label>Date</label><input id="ms_date" type="date"></div>
+  <div class="mfield"><label>Note / Supplier (optional)</label><input id="ms_note" placeholder="e.g. Supplier invoice #123"></div>
+  <div id="msErr" class="merr hidden"></div>
+  <button class="mbtn green" onclick="saveStockModal()">Save</button></div>`;
+  document.body.appendChild(d);
+}
+let _msPid=null,_msMode='in';
+function _canStock(p){
+  if(!p)return false;
+  if(isAdminUser())return true;
+  return !!loggedSeller&&p.sellerId===loggedSeller.id;
+}
+function openStockModal(pid,mode){
+  const p=PRODS.find(x=>x.id==pid);
+  if(!_canStock(p)){toast('Not your product!');return;}
+  ensureStockModal();_msPid=p.id;_msMode=mode;
+  byId('msTitle').textContent=(mode==='in'?'➕ Add Stock':'⚖️ Adjust Stock')+' — '+p.name;
+  byId('msInfo').textContent='Current stock: '+p.stock;
+  byId('msQtyLbl').textContent=mode==='in'?'Quantity received *':'Correct total stock count *';
+  byId('ms_qty').value='';byId('ms_note').value='';
+  const dt=byId('ms_date');dt.value=localDateStr();dt.max=localDateStr();
+  byId('msErr').classList.add('hidden');
+  om('mStock');
+}
+async function saveStockModal(){
+  const p=PRODS.find(x=>x.id==_msPid);if(!_canStock(p))return;
+  const q=parseInt(byId('ms_qty').value),date=byId('ms_date').value||localDateStr(),note=byId('ms_note').value.trim();
+  const err=m=>{const e=byId('msErr');e.textContent=m;e.classList.remove('hidden');};
+  if(isNaN(q)||q<0)return err('Valid quantity daalo');
+  let ok;
+  if(_msMode==='in'){
+    if(q<1)return err('Quantity 1 ya usse zyada honi chahiye');
+    ok=await stockApply(p,'in',q,date,note);
+  }else{
+    const delta=q-(p.stock||0);
+    if(delta===0){cm('mStock');return;}
+    ok=await stockApply(p,'adjust',delta,date,note||'Manual stock correction');
+  }
+  if(ok){cm('mStock');toast('✅ Stock updated');_stockRefresh();}
+}
+// ── ledger math (opening/closing worked backwards from current stock) ──
+function stockLedgerRows(prods){
+  const pids=new Set(prods.map(p=>String(p.id)));
+  const ev={};
+  const g=(k,d)=>{ev[k]=ev[k]||{};return ev[k][d]=ev[k][d]||{in:0,ret:0,adj:0,sold:0};};
+  STOCKLOGS.forEach(l=>{const k=String(l.pid);if(!pids.has(k)||!l.date)return;const e=g(k,l.date);
+    if(l.type==='in')e.in+=l.qty;else if(l.type==='return')e.ret+=l.qty;else e.adj+=l.qty;});
+  ORDERS.forEach(o=>{if(!o.stockDeducted||!o.date)return;
+    (o.items||[]).forEach(it=>{const k=String(it.pid);if(!pids.has(k))return;g(k,o.date).sold+=it.qty;});});
+  const rows=[];
+  prods.forEach(p=>{const m=ev[String(p.id)];if(!m)return;let run=p.stock||0;
+    Object.keys(m).sort().reverse().forEach(d=>{const e=m[d],net=e.in+e.ret+e.adj-e.sold,close=run,open=close-net;run=open;
+      rows.push({pid:p.id,name:p.name,date:d,open,close,in:e.in,ret:e.ret,adj:e.adj,sold:e.sold});});});
+  rows.sort((a,b)=>a.date<b.date?1:a.date>b.date?-1:a.name.localeCompare(b.name));
+  return rows;
+}
+const _TYPE_LBL={in:'➕ Stock In',adjust:'⚖️ Adjust',return:'↩️ Returned (cancel)'};
+function stockView(o){
+  startStockLogs();
+  const f=_SK;
+  if(!f.to)f.to=localDateStr();
+  if(!f.from){const d=new Date();d.setDate(d.getDate()-29);f.from=localDateStr(d);}
+  const sellerOpts=o.sid?'':`<select onchange="_SK.seller=this.value;_SK.pid='all';_stockRefresh()" style="padding:7px;border:1px solid #ddd;border-radius:6px">
+    <option value="all">All sellers</option><option value="admin"${f.seller==='admin'?' selected':''}>Kharel Furniture (own)</option>
+    ${SELLERS.map(s=>`<option value="${s.id}"${f.seller===s.id?' selected':''}>${_esc(s.name)}</option>`).join('')}</select>`;
+  const prods=PRODS.filter(p=>o.sid?p.sellerId===o.sid:(f.seller==='all'||p.sellerId===f.seller));
+  if(f.pid!=='all'&&!prods.find(p=>String(p.id)===f.pid))f.pid='all';
+  const shown=prods.filter(p=>f.pid==='all'||String(p.id)===f.pid);
+  const all=stockLedgerRows(shown);
+  const rows=all.filter(r=>r.date>=f.from&&r.date<=f.to);
+  const sum=k=>rows.reduce((a,r)=>a+r[k],0);
+  const logs=STOCKLOGS.filter(l=>l.date>=f.from&&l.date<=f.to&&shown.some(p=>String(p.id)===String(l.pid))).sort((a,b)=>(b.ts||0)-(a.ts||0));
+  const per={};rows.forEach(r=>{const x=per[r.pid]=per[r.pid]||{in:0,sold:0,ret:0,adj:0};x.in+=r.in;x.sold+=r.sold;x.ret+=r.ret;x.adj+=r.adj;});
+  const units=shown.reduce((a,p)=>a+(p.stock||0),0),low=shown.filter(p=>(p.stock||0)<6).length;
+  window._stockCsv=rows;
+  const th='style="text-align:right"';
+  const num=(v,c)=>`<td style="text-align:right;${v?'color:'+c+';font-weight:700':'color:#bbb'}">${v?(v>0&&c==='#2e7d32'?'+':'')+v:'–'}</td>`;
+  return `<div class="dtitle">📦 Stock Management</div>
+  <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px">
+    <label style="font-size:12px">From <input type="date" value="${f.from}" onchange="_SK.from=this.value;_stockRefresh()" style="padding:6px;border:1px solid #ddd;border-radius:6px"></label>
+    <label style="font-size:12px">To <input type="date" value="${f.to}" onchange="_SK.to=this.value;_stockRefresh()" style="padding:6px;border:1px solid #ddd;border-radius:6px"></label>
+    ${sellerOpts}
+    <select onchange="_SK.pid=this.value;_stockRefresh()" style="padding:7px;border:1px solid #ddd;border-radius:6px;max-width:200px">
+      <option value="all">All products</option>${prods.map(p=>`<option value="${p.id}"${f.pid===String(p.id)?' selected':''}>${_esc(p.name)}</option>`).join('')}</select>
+    <button class="btn blue sm" onclick="exportStockCsv()">⬇️ CSV</button>
+  </div>
+  <div class="sgrid" style="margin-bottom:16px">
+    ${_dtab(units,'Units in stock now','#1565c0')}${_dtab(sum('in'),'Stock added (period)','#2e7d32')}
+    ${_dtab(sum('sold'),'Stock sold (period)','#c62828')}${_dtab(low,'Low stock items','#e65100')}
+  </div>
+  <div class="panel" style="margin-bottom:16px"><div style="padding:12px 14px;font-weight:700">📋 Products — stock summary</div><div style="overflow-x:auto"><table><thead><tr><th>Product</th>${o.sid?'':'<th>Seller</th>'}<th ${th}>Added</th><th ${th}>Sold</th><th ${th}>Returned</th><th ${th}>Adjust</th><th ${th}>Stock Left</th><th>Action</th></tr></thead><tbody>
+  ${shown.map(p=>{const x=per[p.id]||{in:0,sold:0,ret:0,adj:0};const s=p.stock||0;
+    return `<tr><td style="font-weight:700">${p.emoji||''} ${_esc(p.name)}</td>${o.sid?'':`<td>${_esc(p.sellerName||'')}</td>`}
+    ${num(x.in,'#2e7d32')}${num(x.sold,'#c62828')}${num(x.ret,'#2e7d32')}${num(x.adj,'#6a1b9a')}
+    <td style="text-align:right;font-weight:800;color:${s<6?'#c62828':s<10?'#e65100':'#2e7d32'}">${s}</td>
+    <td style="white-space:nowrap"><button class="btn green sm" onclick="openStockModal(${p.id},'in')">➕ Add</button> <button class="btn sm" style="background:#6a1b9a;color:#fff" onclick="openStockModal(${p.id},'adjust')">⚖️</button></td></tr>`;}).join('')||`<tr><td colspan="8" style="text-align:center;color:#999;padding:20px">No products</td></tr>`}
+  </tbody></table></div></div>
+  <div class="panel" style="margin-bottom:16px"><div style="padding:12px 14px;font-weight:700">📅 Date-wise ledger</div><div style="overflow-x:auto"><table><thead><tr><th>Date</th><th>Product</th><th ${th}>Opening</th><th ${th}>+ Added</th><th ${th}>− Sold</th><th ${th}>↩ Returned</th><th ${th}>± Adjust</th><th ${th}>Closing</th></tr></thead><tbody>
+  ${rows.map(r=>`<tr><td style="white-space:nowrap">${r.date}</td><td>${_esc(r.name)}</td><td style="text-align:right">${r.open}</td>${num(r.in,'#2e7d32')}${num(r.sold,'#c62828')}${num(r.ret,'#2e7d32')}${num(r.adj,'#6a1b9a')}<td style="text-align:right;font-weight:800">${r.close}</td></tr>`).join('')||`<tr><td colspan="8" style="text-align:center;color:#999;padding:20px">Is period mein koi stock movement nahi hui</td></tr>`}
+  </tbody></table></div></div>
+  <div class="panel"><div style="padding:12px 14px;font-weight:700">🧾 Stock entries (who added what)</div><div style="overflow-x:auto"><table><thead><tr><th>Date</th><th>Product</th><th>Type</th><th ${th}>Qty</th><th ${th}>Before → After</th><th>By</th><th>Note</th></tr></thead><tbody>
+  ${logs.map(l=>`<tr><td style="white-space:nowrap">${l.date}</td><td>${_esc(l.pname||'')}</td><td>${_TYPE_LBL[l.type]||l.type}</td><td style="text-align:right;font-weight:700;color:${l.qty>=0?'#2e7d32':'#c62828'}">${l.qty>0?'+':''}${l.qty}</td><td style="text-align:right">${l.before} → ${l.after}</td><td>${_esc(l.by||'')}</td><td>${_esc(l.note||'')}</td></tr>`).join('')||`<tr><td colspan="7" style="text-align:center;color:#999;padding:20px">No entries</td></tr>`}
+  </tbody></table></div></div>
+  <div style="font-size:11px;color:#888;margin-top:8px">Sold = customer orders placed after stock tracking started. Cancelled orders ka stock "Returned" mein wapas judta hai.</div>`;
+}
+function exportStockCsv(){
+  const r=window._stockCsv||[];
+  const csv=['Date,Product,Opening,Added,Sold,Returned,Adjust,Closing'].concat(r.map(x=>[x.date,'"'+String(x.name).replace(/"/g,'""')+'"',x.open,x.in,x.sold,x.ret,x.adj,x.close].join(','))).join('\n');
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='stock-ledger-'+localDateStr()+'.csv';a.click();
+}
+function sStock(S){return stockView({sid:S.id});}
+(function(){
+  const _ra=renderAdmin;
+  renderAdmin=function(tab){
+    if(tab==='Stock'){const el=byId('adminDash');if(el)el.innerHTML=stockView({sid:null});return;}
+    _ra(tab);
+  };
+})();
+// ── log stock changes made from the product form ──
+(function(){
+  const _sp=saveProd;
+  saveProd=function(){
+    const eid=editProdId,pe=eid?PRODS.find(x=>x.id===eid):null,before=pe?pe.stock:null,n0=PRODS.length;
+    _sp();
+    try{
+      if(eid&&pe&&before!=null&&pe.stock!==before)_stockLogDirect(pe,'adjust',pe.stock-before,before,'Product form se stock change');
+      else if(!eid&&PRODS.length>n0){const p=PRODS[PRODS.length-1];if(p.stock>0)_stockLogDirect(p,'in',p.stock,0,'Opening stock (new product)');}
+    }catch(e){console.error(e);}
+  };
+})();
+// ── customer order: save order + deduct stock atomically ──
+async function saveOrderWithStock(order){
+  try{
+    const b=db.batch();
+    b.set(db.collection('orders').doc(order.id),order);
+    Object.entries(order.stockQty||{}).forEach(([pid,q])=>b.update(db.collection('products').doc(pid),{stock:firebase.firestore.FieldValue.increment(-q),lastOrderId:order.id}));
+    await b.commit();
+    writeOrderTrack(order);
+  }catch(e){
+    console.warn('order+stock batch failed; saving order only',e);
+    order.stockDeducted=false;
+    saveOrderToFirestore(order);
+  }
+}
+// ── cancelled orders: give stock back (once, via transaction) ──
+let _rcBusy=false;
+async function reconcileStockRestores(){
+  if(_rcBusy||!auth.currentUser)return;
+  const admin=isAdminUser(),uid=auth.currentUser.uid;
+  if(!admin&&!loggedSeller)return;
+  _rcBusy=true;
+  try{
+    const todo=ORDERS.filter(o=>o.status==='Cancelled'&&o.stockDeducted&&!o.stockRestored&&
+      (admin||(o.items||[]).every(i=>{const p=PRODS.find(x=>x.id==i.pid);return p&&p.sellerId===uid;})));
+    for(const o of todo){
+      try{
+        await db.runTransaction(async tx=>{
+          const oref=db.collection('orders').doc(o.id),od=await tx.get(oref);
+          if(!od.exists||od.data().stockRestored)return;
+          const items=od.data().items||[],pds=[];
+          for(const it of items){const r=db.collection('products').doc(String(it.pid)),pd=await tx.get(r);if(pd.exists)pds.push([r,pd.data(),it.qty]);}
+          pds.forEach(([r,d,q])=>{
+            tx.update(r,{stock:firebase.firestore.FieldValue.increment(q)});
+            const e={id:'SL'+Date.now()+Math.floor(Math.random()*100000),pid:d.id,pname:d.name,sellerId:d.sellerId||'admin',type:'return',qty:q,before:d.stock||0,after:(d.stock||0)+q,date:localDateStr(),ts:Date.now(),by:_stockBy(),byUid:uid,note:'Order '+o.id+' cancelled'};
+            tx.set(db.collection('stockLogs').doc(e.id),e);
+          });
+          tx.update(oref,{stockRestored:true});
+        });
+        o.stockRestored=true;
+      }catch(e){console.warn('stock restore failed',o.id,e);}
+    }
+  }finally{_rcBusy=false;}
+}
+setInterval(()=>{try{reconcileStockRestores();}catch(e){}},15000);
 </script>
 </body>
 </html>
