@@ -2045,9 +2045,10 @@ async function placeOrder(){
   const oid=await nextInvoiceNo(ent);
   window._plc=0;
   ent.forEach(([pid,qty])=>{const p=PRODS.find(x=>x.id==pid);if(p)p.stock=Math.max(0,p.stock-qty);});
-  const ship=pickup?0:sub>=SETTINGS.freeDelivery?0:SETTINGS.stdDelivery,vat=Math.round(sub*SETTINGS.vat/100);
+  const pickDisc=pickup?pickDiscAmt(sub):0;
+  const ship=pickup?0:sub>=SETTINGS.freeDelivery?0:SETTINGS.stdDelivery,vat=Math.round((sub-pickDisc)*SETTINGS.vat/100);
   const couponDisc=typeof getCouponDiscount==='function'?getCouponDiscount(sub):0;
-  const finalTotal=Math.max(0,sub+ship+vat-couponDisc);
+  const finalTotal=Math.max(0,sub-pickDisc+ship+vat-couponDisc);
 
   // Build payment info string
   let payInfo=pay;
@@ -2075,7 +2076,7 @@ async function placeOrder(){
 
   const newOrder={id:oid,uid:(auth.currentUser||{}).uid||'',sellerIds:[...new Set(ent.map(([pid])=>{const p=PRODS.find(x=>x.id==pid);return p&&p.sellerId}).filter(Boolean))],customer:name,email,phone,
     items:ent.map(([pid,qty])=>({pid:parseInt(pid),qty})),
-    total:finalTotal,subAmt:sub,shipAmt:ship,vatAmt:vat,
+    total:finalTotal,subAmt:sub,shipAmt:ship,vatAmt:vat,pickDisc,
     couponCode:appliedCoupon?appliedCoupon.code:'',couponDisc,
     status:'Pending',
     payStatus,
@@ -2083,7 +2084,7 @@ async function placeOrder(){
     installments:null,instMonths:0,stockDeducted:true,stockQty:Object.fromEntries(ent.map(([pid,qty])=>[String(pid),qty]))};
   ORDERS.unshift(newOrder);
   saveOrderWithStock(newOrder);
-  if(loggedCust){loggedCust.orders=(loggedCust.orders||0)+1;loggedCust.spent=(loggedCust.spent||0)+sub+ship+vat;saveCustToFirestore(loggedCust);}
+  if(loggedCust){loggedCust.orders=(loggedCust.orders||0)+1;loggedCust.spent=(loggedCust.spent||0)+sub-pickDisc+ship+vat;saveCustToFirestore(loggedCust);}
   if(appliedCoupon){
     const c=COUPONS.find(x=>x.code===appliedCoupon.code);
     const key=(email||'').trim().toLowerCase();
@@ -2500,10 +2501,12 @@ function invoiceHTML(oid){
   <tbody>${rows}</tbody></table>
   <div class="totbox">
     <div><span>Subtotal</span><span>${SETTINGS.currencySymbol} ${sub.toLocaleString()}</span></div>
+    ${o.pickDisc?`<div><span>🏪 Store Pickup Discount</span><span>-${SETTINGS.currencySymbol} ${o.pickDisc.toLocaleString()}</span></div>`:''}
+    ${o.couponDisc?`<div><span>🎟️ Coupon Discount</span><span>-${SETTINGS.currencySymbol} ${o.couponDisc.toLocaleString()}</span></div>`:''}
     <div><span>Delivery</span><span>${ship?SETTINGS.currencySymbol+' '+ship.toLocaleString():'Free'}</span></div>
     <div><span>VAT (${SETTINGS.vat}%)</span><span>${SETTINGS.currencySymbol} ${vat.toLocaleString()}</span></div>
     ${o.advAmt?`<div><span>Advance Paid</span><span>-${SETTINGS.currencySymbol} ${o.advAmt.toLocaleString()}</span></div>`:''}
-    ${o.amtEdited&&(o.total-(sub+vat+ship))?`<div><span>Adjustment</span><span>${o.total-(sub+vat+ship)<0?'-':'+'}${SETTINGS.currencySymbol} ${Math.abs(o.total-(sub+vat+ship)).toLocaleString()}</span></div>`:''}
+    ${o.amtEdited&&(o.total-(sub+vat+ship-(o.pickDisc||0)-(o.couponDisc||0)))?`<div><span>Adjustment</span><span>${o.total-(sub+vat+ship-(o.pickDisc||0)-(o.couponDisc||0))<0?'-':'+'}${SETTINGS.currencySymbol} ${Math.abs(o.total-(sub+vat+ship-(o.pickDisc||0)-(o.couponDisc||0))).toLocaleString()}</span></div>`:''}
     <div class="grand"><span>Grand Total</span><span>${SETTINGS.currencySymbol} ${o.total.toLocaleString()}</span></div>
   </div>
   <div class="foot">
@@ -2552,6 +2555,7 @@ function shareInvoiceWhatsApp(oid){
     `Date: ${o.date}\nPayment: ${o.pay} (${o.payStatus||'Pending'})\n\n`+
     `${itemLines}\n\n`+
     `Subtotal: ${SETTINGS.currencySymbol} ${sub.toLocaleString()}\n`+
+    (o.pickDisc?`Store Pickup Discount: -${SETTINGS.currencySymbol} ${o.pickDisc.toLocaleString()}\n`:'')+
     `Delivery: ${ship?SETTINGS.currencySymbol+' '+ship.toLocaleString():'Free'}\n`+
     `VAT (${SETTINGS.vat}%): ${SETTINGS.currencySymbol} ${vat.toLocaleString()}\n`+
     `*Grand Total: ${SETTINGS.currencySymbol} ${o.total.toLocaleString()}*\n\n`+
@@ -2891,7 +2895,7 @@ function custRows(cs){
     <td><div style="display:flex;align-items:center;gap:8px">
       <div style="width:32px;height:32px;border-radius:50%;background:#c62828;color:#fff;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;flex-shrink:0">${c.name.split(' ').map(w=>w[0]).join('')}</div>
       <span style="font-weight:600">${c.name}</span></div></td>
-    <td style="color:#0d47a1">${c.email}</td>
+    <td style="color:#0d47a1">${c.email} <button class="btn orange sm" title="Reset password" onclick="adminPassResetFor('cus:${c.email}')">🔑</button></td>
     <td>${c.phone}</td>
     <td style="text-align:center;font-weight:700">${c.orders}</td>
     <td style="font-weight:700;color:#2e7d32">${SETTINGS.currencySymbol} ${c.spent.toLocaleString()}</td>
@@ -2947,6 +2951,7 @@ function empCard(e){
     ${e.wa?`<a href="https://wa.me/${e.wa.replace(/\D/g,'')}" target="_blank" style="font-size:11px;color:#25d366;text-decoration:none">💬 WhatsApp</a>`:''}
     <div style="display:flex;gap:6px;margin-top:10px">
       <button class="btn blue sm" style="flex:1" onclick="editEmp('${e.id}')">✏️ Edit</button>
+      <button class="btn orange sm" title="Reset password" onclick="adminPassResetFor('emp:${e.id}')">🔑</button>
       <button class="btn red sm" style="flex:1" onclick="delEmp('${e.id}')">🗑️ Del</button>
     </div>
   </div>`;
@@ -3255,6 +3260,11 @@ function renderAdminSettings(el){
       <div class="mfield"><label>VAT Rate (%)</label><input id="st_vat" type="number" class="inpf" value="${SETTINGS.vat}"></div>
       <div class="mfield"><label>Free Delivery Threshold</label><input id="st_fdel" type="number" class="inpf" value="${SETTINGS.freeDelivery}"></div>
       <div class="mfield"><label>Standard Delivery Fee</label><input id="st_sdel" type="number" class="inpf" value="${SETTINGS.stdDelivery}"></div>
+      <div style="border-top:1px dashed #ddd;margin:10px 0;padding-top:10px;font-weight:700;font-size:13px">🏪 Store Pickup Discount</div>
+      <div class="mfield"><label>Discount</label><select id="st_pd_on" class="inpf"><option value="0">Off</option><option value="1" ${SETTINGS.pickDisc&&SETTINGS.pickDisc.on?'selected':''}>On</option></select></div>
+      <div class="mfield"><label>Type</label><select id="st_pd_type" class="inpf"><option value="flat">Fixed amount (${SETTINGS.currencySymbol})</option><option value="pct" ${SETTINGS.pickDisc&&SETTINGS.pickDisc.type==='pct'?'selected':''}>Percent (%)</option></select></div>
+      <div class="mfield"><label>Discount amount / percent</label><input id="st_pd_val" type="number" min="0" class="inpf" value="${(SETTINGS.pickDisc&&SETTINGS.pickDisc.value)||0}"></div>
+      <div style="font-size:11px;color:#777;margin-bottom:8px">Sirf Store Pickup order par lagta hai. Discount subtotal par kat-ta hai, VAT discounted amount par apne aap calculate hota hai.</div>
       <button class="btn red" style="padding:9px 20px" onclick="saveTaxSettings()">Save Tax & Delivery</button>
     </div>
   </div>
@@ -3330,6 +3340,8 @@ function saveTaxSettings(){
   SETTINGS.vat=parseFloat(byId('st_vat').value)||5;
   SETTINGS.freeDelivery=parseFloat(byId('st_fdel').value)||200;
   SETTINGS.stdDelivery=parseFloat(byId('st_sdel').value)||30;
+  {const ty=byId('st_pd_type').value;let v=Math.max(0,parseFloat(byId('st_pd_val').value)||0);if(ty==='pct')v=Math.min(100,v);
+   SETTINGS.pickDisc={on:byId('st_pd_on').value==='1',type:ty,value:v};}
   saveStoreSettingsToFirestore();
   toast('✅ Tax & Delivery settings saved!');
 }
@@ -6115,7 +6127,8 @@ function renderAdminSellerList(){
      ${s.status!=='Approved'?`<button class="btn green sm" onclick="adminApproveSeller('${s.id}')">${s.status==='Pending'?'Approve':'Activate'}</button>`:`<button class="btn gray sm" onclick="adminSuspendSeller('${s.id}')">Suspend</button>`}
      ${s.status==='Pending'?`<button class="btn red sm" onclick="adminRejectSeller('${s.id}')">Reject</button>`:''}
      ${s.status==='Approved'?`<button class="btn green sm" onclick="adminMarkPaid('${s.id}')">💸 Record payout</button>`:''}
-     <button class="btn orange sm" onclick="adminSendReset('${s.id}')">📧 Reset link</button></div></div>`;
+     <button class="btn orange sm" onclick="adminSendReset('${s.id}')">📧 Reset link</button>
+     <button class="btn blue sm" onclick="adminPassResetFor('sel:${s.email}')">🔑 Password</button></div></div>`;
   }).join('')||'<div class="panel" style="padding:24px;text-align:center;color:#999">No sellers found.</div>';
 }
 
@@ -6675,15 +6688,7 @@ function setDelivery(m){
   byId('pickNote').style.display=pickup?'block':'none';
   byId('pm_paylater').style.display=pickup?'':'none';
   if(!pickup&&byId('coPay').value==='PayLater')selectPayMethod('Cash on Delivery');
-  const t=byId('coTotal');if(!t)return;
-  if(!t.dataset.o)t.dataset.o=t.innerHTML;
-  t.innerHTML=t.dataset.o;
-  if(pickup){
-    let sub=0;Object.entries(cart).filter(([,q])=>q>0).forEach(([pid,q])=>{const p=PRODS.find(x=>x.id==pid);if(p)sub+=p.price*q;});
-    const ship=sub>=SETTINGS.freeDelivery?0:SETTINGS.stdDelivery,r=t.children,dl=r[1].lastElementChild,tot=r[r.length-1].lastElementChild;
-    dl.textContent='FREE (Pickup) ✅';dl.style.color='#2e7d32';
-    tot.textContent=SETTINGS.currencySymbol+' '+(parseInt(tot.textContent.replace(/[^\d]/g,''))-ship).toLocaleString();
-  }
+  renderCoTotal();
 }
 const _oc0=openCheckout;
 openCheckout=function(){_oc0.apply(this,arguments);const t=byId('coTotal');if(t)t.removeAttribute('data-o');locInit();setDelivery('Home Delivery');};
@@ -7607,6 +7612,42 @@ adminSendEmailReset=function(){
   const email=v.slice(4);
   auth.sendPasswordResetEmail(email).then(()=>_apSay('✅ Reset link bhej diya: '+email,true)).catch(e=>_apSay('❌ '+(e.message||e.code)));
 };
+
+// ═══════════════ STORE PICKUP DISCOUNT ═══════════════
+function pickDiscAmt(sub){
+  const d=SETTINGS.pickDisc||{};if(!d.on)return 0;
+  if(((byId('coDeliv')||{}).value)!=='Store Pickup')return 0;
+  const v=Number(d.value)||0,x=d.type==='pct'?Math.round(sub*v/100):v;
+  return Math.max(0,Math.min(x,sub));
+}
+function renderCoTotal(){
+  const t=byId('coTotal');if(!t)return;
+  const pickup=((byId('coDeliv')||{}).value)==='Store Pickup',cs=SETTINGS.currencySymbol;
+  let sub=0;Object.entries(cart).filter(([,q])=>q>0).forEach(([pid,q])=>{const p=PRODS.find(x=>x.id==pid);if(p)sub+=p.price*q;});
+  const pd=pickup?pickDiscAmt(sub):0;
+  const ship=pickup?0:(sub>=SETTINGS.freeDelivery?0:SETTINGS.stdDelivery);
+  const vat=Math.round((sub-pd)*SETTINGS.vat/100);
+  const cd=typeof getCouponDiscount==='function'?getCouponDiscount(sub):0;
+  const total=Math.max(0,sub-pd+ship+vat-cd);
+  const row=(a,b,st)=>`<div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:4px${st||''}"><span>${a}</span><span>${b}</span></div>`;
+  t.innerHTML=row('Subtotal',cs+' '+sub.toLocaleString())
+    +(pd>0?row('🏪 Store Pickup Discount','-'+cs+' '+pd.toLocaleString(),';color:#2e7d32;font-weight:700'):'')
+    +row('Delivery',pickup?'FREE (Pickup) ✅':(ship?cs+' '+ship:'FREE ✅'),(ship&&!pickup)?'':';color:#2e7d32')
+    +row('VAT '+SETTINGS.vat+'%',cs+' '+vat.toLocaleString())
+    +(cd>0?row('🎟️ Discount','-'+cs+' '+cd.toLocaleString(),';color:#2e7d32'):'')
+    +`<div style="display:flex;justify-content:space-between;font-weight:700;color:#c62828;font-size:16px;border-top:1px solid #eee;padding-top:8px;margin-top:4px"><span>Total</span><span>${cs} ${total.toLocaleString()}</span></div>`;
+  const msg=byId('splitMsg');if(msg&&(byId('coPay')||{}).value==='Split Payment')msg.textContent='ℹ️ Both amounts must add up to '+cs+' '+total.toLocaleString();
+}
+// ═══════════════ Reset Password: row se seedha, aur 1 match par auto-select ═══════════════
+function adminPassResetFor(v){
+  openAdminPassReset();
+  const x=_apAccounts().find(y=>y.v===v);
+  if(x){byId('apQ').value=x.label.replace(/^\S+\s/,'').split(' — ').pop();apFilter();byId('apUser').value=v;apPick();}
+}
+(function(){
+  const _f=apFilter;
+  apFilter=function(){_f();const sel=byId('apUser');if(sel&&!sel.value&&sel.options.length===1&&sel.options[0].value&&(byId('apQ').value||'').trim()){sel.value=sel.options[0].value;apPick();}};
+})();
 </script>
 </body>
 </html>
