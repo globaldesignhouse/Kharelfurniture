@@ -263,11 +263,11 @@ img{max-width:100%}
     logoClickTimer = setTimeout(function(){ logoClickCount = 0; }, 3000);
     if(logoClickCount >= 5){
       logoClickCount = 0;
-      const pwd = prompt('🔐 Admin Console Access\nPassword enter karo:');
+      const pwd = prompt('🔐 Admin Console Access\nEnter password:');
       // Admin password check
       if(typeof ADMIN !== 'undefined' && pwd && pwd === ADMIN.pass){
         adminConsoleUnlocked = true;
-        alert('✅ Console access unlocked!\nAb F12 se DevTools khol sakte ho.');
+        alert('✅ Console access unlocked!\nYou can now open DevTools with F12.');
         // Re-enable F12 and right-click temporarily
         document.removeEventListener('contextmenu', blockContext, true);
         document.removeEventListener('keydown', blockKeys, true);
@@ -275,7 +275,7 @@ img{max-width:100%}
         console.log('%c✅ ADMIN CONSOLE UNLOCKED', 'color:green;font-size:20px;font-weight:bold;');
         console.log('%cKharel Furniture — Admin Debug Mode', 'color:#333;font-size:14px;');
       } else if(pwd !== null){
-        alert('❌ Galat password!');
+        alert('❌ Wrong password!');
       }
     }
   };
@@ -458,6 +458,7 @@ img{max-width:100%}
     <h2 style="color:#2e7d32;margin-bottom:8px">Order Placed Successfully!</h2>
     <p style="color:#666;margin-bottom:6px">Order ID: <strong id="confId"></strong></p>
     <p style="color:#666;margin-bottom:24px">Confirmation will be sent to your email.</p>
+    <div id="confCardPay"></div>
     <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap">
       <button onclick="goHome()" class="btn red" style="padding:11px 30px;font-size:14px">Continue Shopping</button>
       <button onclick="downloadInvoicePDF(lastOrderId)" class="btn blue" style="padding:11px 30px;font-size:14px">📥 Download Invoice PDF</button>
@@ -665,24 +666,12 @@ img{max-width:100%}
 
     <!-- Card Payment Details -->
     <div id="payWrap_card" style="display:none;background:#e3f2fd;border:1px solid #90caf9;border-radius:8px;padding:12px;margin-bottom:10px">
-      <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px">
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
         <span style="font-size:20px">💳</span>
-        <span style="font-weight:700;font-size:13px;color:#0d47a1">Card Payment</span>
+        <span style="font-weight:700;font-size:13px;color:#0d47a1">Card Payment (Secure Payment Link)</span>
       </div>
-      <div class="fg" style="margin-bottom:8px">
-        <div><label style="font-size:11px;font-weight:600;color:#555">Card Number *</label><input id="cardNum" placeholder="1234 5678 9012 3456" maxlength="19" oninput="formatCardNum(this)" style="width:100%;padding:8px 10px;border:1px solid #90caf9;border-radius:5px;font-size:13px"></div>
-        <div><label style="font-size:11px;font-weight:600;color:#555">Cardholder Name *</label><input id="cardName" placeholder="As on card" style="width:100%;padding:8px 10px;border:1px solid #90caf9;border-radius:5px;font-size:13px"></div>
-      </div>
-      <div class="fg" style="margin-bottom:0">
-        <div><label style="font-size:11px;font-weight:600;color:#555">Expiry (MM/YY) *</label><input id="cardExp" placeholder="MM/YY" maxlength="5" oninput="formatExpiry(this)" style="width:100%;padding:8px 10px;border:1px solid #90caf9;border-radius:5px;font-size:13px"></div>
-        <div><label style="font-size:11px;font-weight:600;color:#555">CVV *</label><input id="cardCvv" placeholder="•••" maxlength="4" type="password" style="width:100%;padding:8px 10px;border:1px solid #90caf9;border-radius:5px;font-size:13px"></div>
-      </div>
-      <div style="margin-top:10px;font-size:10px;color:#555;background:#fff;border-radius:5px;padding:6px 8px;border:1px solid #90caf9">🔒 Your card details are encrypted and secure. We do not store card information.</div>
-      <div style="display:flex;gap:6px;margin-top:8px">
-        <img src="https://img.icons8.com/color/32/visa.png" style="height:22px;border-radius:4px" onerror="this.style.display='none'">
-        <img src="https://img.icons8.com/color/32/mastercard.png" style="height:22px;border-radius:4px" onerror="this.style.display='none'">
-        <span style="font-size:10px;color:#888;line-height:22px">Visa · MasterCard · Amex accepted</span>
-      </div>
+      <div style="font-size:12px;color:#333;line-height:1.5">After you place the order, a <b>"Pay by Card"</b> button will appear. You never enter your card number on this website — payment is made on the payment company's own secure page.</div>
+      <div style="margin-top:8px;font-size:10px;color:#555;background:#fff;border-radius:5px;padding:6px 8px;border:1px solid #90caf9">🔒 We never see or save your card number.</div>
     </div>
 
     <!-- QR Payment Details -->
@@ -1240,7 +1229,7 @@ function saveAdminSettingsToFirestore(){
   db.collection('settings').doc('admin').set({email:ADMIN.email,username:ADMIN.username},{merge:true})
     .catch(err=>console.error('Firestore admin settings save error:',err));
 }
-// App load hote hi Firestore se latest admin credentials khींच leta hai
+// App load hote hi Firestore se latest admin credentials khinch leta hai
 function listenAdminSettingsRealtime(){
   if(typeof db==='undefined')return;
   db.collection('settings').doc('admin').onSnapshot(doc=>{
@@ -1985,7 +1974,7 @@ async function placeOrder(){
   let addr='Store Pickup';
   if(!pickup){
     const dd=gv('coDist'),mm=gv('coMuni'),ww=gv('coWardSel');
-    if(!dd||!mm||!ww){se('coErr','📍 District, Municipality aur Ward select karo');byId('coErr').classList.remove('hidden');return;}
+    if(!dd||!mm||!ww){se('coErr','📍 Please select District, Municipality and Ward');byId('coErr').classList.remove('hidden');return;}
     addr=mm+', Ward '+ww+', '+dd+(gv('coAddr')?' — '+gv('coAddr'):'');
   }
   const name=gv('coName'),email=gv('coEmail'),phoneNum=gv('coPhone'),cc=gv('coCC')||'+977';
@@ -1997,19 +1986,7 @@ async function placeOrder(){
   if(email&&!email.includes('@')){se('coErr','Please enter a valid email');errEl.classList.remove('hidden');return;}
 
   const pay=byId('coPay')?.value||'Cash on Delivery';
-  if(pay==='PayLater'&&!pickup){se('coErr','⏰ Pay Later sirf Store Pickup ke liye available hai');errEl.classList.remove('hidden');return;}
-
-  // Card validation
-  if(pay==='Credit/Debit Card'){
-    const num=(gv('cardNum')||'').replace(/\s/g,'');
-    const cname=gv('cardName')||'';
-    const exp=gv('cardExp')||'';
-    const cvv=gv('cardCvv')||'';
-    if(num.length<16){se('coErr','Please enter a valid 16-digit card number');errEl.classList.remove('hidden');return;}
-    if(!cname.trim()){se('coErr','Please enter the cardholder name');errEl.classList.remove('hidden');return;}
-    if(!/^\d{2}\/\d{2}$/.test(exp)){se('coErr','Please enter expiry as MM/YY');errEl.classList.remove('hidden');return;}
-    if(cvv.length<3){se('coErr','Please enter a valid CVV');errEl.classList.remove('hidden');return;}
-  }
+  if(pay==='PayLater'&&!pickup){se('coErr','⏰ Pay Later is available for Store Pickup only');errEl.classList.remove('hidden');return;}
 
   // Split payment validation
   if(pay==='Split Payment'){
@@ -2054,7 +2031,7 @@ async function placeOrder(){
   let payInfo=pay;
   let payStatus='Pending';
   if(pay==='Cash on Delivery'){payStatus='COD - Pending Collection';}
-  else if(pay==='Credit/Debit Card'){payStatus='Card Payment - Processing';payInfo='Card ****'+((gv('cardNum')||'').replace(/\s/g,'').slice(-4)||'0000');}
+  else if(pay==='Credit/Debit Card'){payStatus='Card Payment - Awaiting Payment';payInfo='Card Payment (Pay by Link)';}
   else if(pay==='QR Payment'){
     const subM=byId('coQRMethod')?.value||'eSewa';
     const label=subM==='BankQR'?'Bank QR':subM;
@@ -2076,7 +2053,7 @@ async function placeOrder(){
 
   const newOrder={id:oid,uid:(auth.currentUser||{}).uid||'',sellerIds:[...new Set(ent.map(([pid])=>{const p=PRODS.find(x=>x.id==pid);return p&&p.sellerId}).filter(Boolean))],customer:name,email,phone,
     items:ent.map(([pid,qty])=>({pid:parseInt(pid),qty})),
-    total:finalTotal,subAmt:sub,shipAmt:ship,vatAmt:vat,pickDisc,
+    total:finalTotal,subAmt:sub,shipAmt:ship,vatAmt:vat,pickDisc,payLink:(pay==='Credit/Debit Card'?(SETTINGS.cardPayLink||''):''),
     couponCode:appliedCoupon?appliedCoupon.code:'',couponDisc,
     status:'Pending',
     payStatus,
@@ -2096,7 +2073,7 @@ async function placeOrder(){
   }
   cart={};updBadges();cm('mCheckout');
   lastOrderId=oid;
-  byId('confId').textContent=oid;showPg('confirm');
+  byId('confId').textContent=oid;renderConfCard(newOrder);showPg('confirm');
 }
 
 // ═══════════ WISHLIST ═══════════
@@ -2559,6 +2536,7 @@ function shareInvoiceWhatsApp(oid){
     `Delivery: ${ship?SETTINGS.currencySymbol+' '+ship.toLocaleString():'Free'}\n`+
     `VAT (${SETTINGS.vat}%): ${SETTINGS.currencySymbol} ${vat.toLocaleString()}\n`+
     `*Grand Total: ${SETTINGS.currencySymbol} ${o.total.toLocaleString()}*\n\n`+
+    (o.payLink?`💳 Pay by card: ${o.payLink}\n\n`:'')+
     `Track your order: ${orderTrackLink(o.id)}\n\n`+
     `Thank you for shopping with ${SETTINGS.storeName}!`;
   window.open(`https://wa.me/${phone}?text=${encodeURIComponent(msg)}`,'_blank');
@@ -3264,7 +3242,10 @@ function renderAdminSettings(el){
       <div class="mfield"><label>Discount</label><select id="st_pd_on" class="inpf"><option value="0">Off</option><option value="1" ${SETTINGS.pickDisc&&SETTINGS.pickDisc.on?'selected':''}>On</option></select></div>
       <div class="mfield"><label>Type</label><select id="st_pd_type" class="inpf"><option value="flat">Fixed amount (${SETTINGS.currencySymbol})</option><option value="pct" ${SETTINGS.pickDisc&&SETTINGS.pickDisc.type==='pct'?'selected':''}>Percent (%)</option></select></div>
       <div class="mfield"><label>Discount amount / percent</label><input id="st_pd_val" type="number" min="0" class="inpf" value="${(SETTINGS.pickDisc&&SETTINGS.pickDisc.value)||0}"></div>
-      <div style="font-size:11px;color:#777;margin-bottom:8px">Sirf Store Pickup order par lagta hai. Discount subtotal par kat-ta hai, VAT discounted amount par apne aap calculate hota hai.</div>
+      <div style="border-top:1px dashed #ddd;margin:10px 0;padding-top:10px;font-weight:700;font-size:13px">💳 Card Payment Link</div>
+      <div class="mfield"><label>Payment link (https://...)</label><input id="st_cardlink" type="url" class="inpf" placeholder="Stripe / bank gateway / Fonepay payment link" value="${SETTINGS.cardPayLink||''}"></div>
+      <div style="font-size:11px;color:#777;margin-bottom:8px">If a customer chooses card payment, a "Pay by Card" button for this link appears after the order. If the link is empty, the customer is told the admin will send a payment link.</div>
+      <div style="font-size:11px;color:#777;margin-bottom:8px">Applies to Store Pickup orders only. The discount is deducted from the subtotal and VAT is calculated automatically on the discounted amount.</div>
       <button class="btn red" style="padding:9px 20px" onclick="saveTaxSettings()">Save Tax & Delivery</button>
     </div>
   </div>
@@ -3342,6 +3323,9 @@ function saveTaxSettings(){
   SETTINGS.stdDelivery=parseFloat(byId('st_sdel').value)||30;
   {const ty=byId('st_pd_type').value;let v=Math.max(0,parseFloat(byId('st_pd_val').value)||0);if(ty==='pct')v=Math.min(100,v);
    SETTINGS.pickDisc={on:byId('st_pd_on').value==='1',type:ty,value:v};}
+  {const l=(byId('st_cardlink').value||'').trim();
+   if(l&&!/^https:\/\/\S+$/i.test(l)){toast('⚠️ Card payment link must start with https://');return;}
+   SETTINGS.cardPayLink=l;}
   saveStoreSettingsToFirestore();
   toast('✅ Tax & Delivery settings saved!');
 }
@@ -4281,10 +4265,10 @@ function sendPasswordReset(){
 function directPasswordReset(){
   const em=(byId('resetEmail').value||'').trim().toLowerCase(),o=byId('resetOldPass').value,np=byId('resetNewPass').value,cf=byId('resetConfPass').value;
   const msg=byId('resetMsg');const say=(t,c)=>{msg.style.display='block';msg.style.color=c;msg.textContent=t;};
-  if(!em||!o||!np){say('Email, current aur new password dalo','#c62828');return;}
+  if(!em||!o||!np){say('Enter email, current password and new password','#c62828');return;}
   if(np.length<6){say('New password min 6 characters','#c62828');return;}
-  if(np!==cf){say('Passwords match nahi karte','#c62828');return;}
-  auth.signInWithEmailAndPassword(em,o).then(c=>c.user.updatePassword(np)).then(()=>{say('✅ Password changed. Naye password se login karo.','#2e7d32');auth.signOut();}).catch(()=>say('❌ Email ya current password galat hai','#c62828'));
+  if(np!==cf){say('Passwords do not match','#c62828');return;}
+  auth.signInWithEmailAndPassword(em,o).then(c=>c.user.updatePassword(np)).then(()=>{say('✅ Password changed. Log in with your new password.','#2e7d32');auth.signOut();}).catch(()=>say('❌ Email or current password is incorrect','#c62828'));
 }
 
 // Admin password reset
@@ -4689,7 +4673,7 @@ function openAccountSettings(kind){
   <div style="font-weight:700;font-size:15px;margin-bottom:10px">⚙️ Edit Profile / Login</div>
   <label>${kind==='seller'?'Shop name':'Full name'}</label><input id="asName" style="${st}" value="${esc(cur.name)}">
   <label>Login email</label><input id="asEmail" type="email" style="${st}" value="${esc(u.email)}">
-  <label>New password (khali = change nahi)</label><input id="asNew" type="password" style="${st}" placeholder="Min 6 characters">
+  <label>New password (leave empty = no change)</label><input id="asNew" type="password" style="${st}" placeholder="Min 6 characters">
   <label>Current password *</label><input id="asCur" type="password" style="${st}">
   <div id="asErr" style="color:#c62828;margin-bottom:8px"></div>
   <button onclick="saveAccountSettings('${kind}')" style="background:#2e7d32;color:#fff;border:none;padding:8px 16px;border-radius:6px;cursor:pointer">Save</button>
@@ -4699,9 +4683,9 @@ function openAccountSettings(kind){
 async function saveAccountSettings(kind){
   const u=auth.currentUser,err=byId('asErr');
   const name=byId('asName').value.trim(),email=byId('asEmail').value.trim().toLowerCase(),np=byId('asNew').value,cp=byId('asCur').value;
-  if(!name||!email){err.textContent='Name aur email zaruri hai';return;}
+  if(!name||!email){err.textContent='Name and email are required';return;}
   if(np&&np.length<6){err.textContent='New password min 6 characters';return;}
-  if(!cp){err.textContent='Current password dalo';return;}
+  if(!cp){err.textContent='Enter your current password';return;}
   let note='',emailDone=true;
   try{
     await u.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(u.email,cp));
@@ -4709,7 +4693,7 @@ async function saveAccountSettings(kind){
     if(email!==u.email){
       try{await u.updateEmail(email);}
       catch(e){
-        if(u.verifyBeforeUpdateEmail&&(e.code==='auth/operation-not-allowed'||e.code==='auth/requires-recent-login')){await u.verifyBeforeUpdateEmail(email);emailDone=false;note=' Naya email '+email+' ke inbox me link aayega, use click karne ke baad naye email se login hoga.';}
+        if(u.verifyBeforeUpdateEmail&&(e.code==='auth/operation-not-allowed'||e.code==='auth/requires-recent-login')){await u.verifyBeforeUpdateEmail(email);emailDone=false;note=' A link was sent to the inbox of the new email '+email+'. Click it, then log in with the new email.';}
         else throw e;
       }
     }
@@ -4720,16 +4704,16 @@ async function saveAccountSettings(kind){
     byId('acctSetModal').remove();toast('✅ Profile updated.'+note);
     if(kind==='seller')renderSellerDashboard();else renderAcct();
   }catch(e){
-    err.textContent=(e.code==='auth/wrong-password'||e.code==='auth/invalid-credential')?'Current password galat hai':e.code==='auth/email-already-in-use'?'Ye email pehle se use me hai':'Failed: '+(e.message||e.code);
+    err.textContent=(e.code==='auth/wrong-password'||e.code==='auth/invalid-credential')?'Current password is incorrect':e.code==='auth/email-already-in-use'?'This email is already in use':'Failed: '+(e.message||e.code);
   }
 }
 function requestAdminReset(){
   const em=(byId('resetEmail').value||'').trim().toLowerCase(),msg=byId('resetMsg');
   const say=(t,c)=>{msg.style.display='block';msg.style.color=c;msg.textContent=t;};
-  if(!em||!em.includes('@')){say('Valid email dalo','#c62828');return;}
+  if(!em||!em.includes('@')){say('Enter a valid email','#c62828');return;}
   const id='R'+Date.now();
   db.collection('resetRequests').doc(id).set({id,email:em,date:new Date().toLocaleString(),status:'Pending'})
-   .then(()=>say('✅ Request admin ko bhej di. Approve hote hi '+em+' pe reset link aayega.','#2e7d32')).catch(()=>say('⚠️ Request nahi gayi, dobara try karo','#c62828'));
+   .then(()=>say('✅ Request sent to admin. A reset link will be sent to '+em+' once approved.','#2e7d32')).catch(()=>say('⚠️ Request failed, please try again','#c62828'));
 }
 let RESETREQ=[],_rrUnsub=null;
 function listenResetReq(){
@@ -4914,7 +4898,7 @@ function _rsd0(){
     </div>
     <div class="panel" style="padding:16px;margin-top:16px;background:#fff;border-radius:10px;border:1px solid #eee">
       <div style="font-weight:700;margin-bottom:8px;font-size:13px">🏦 My Payout Account</div>
-      <div style="font-size:11px;color:#888;margin-bottom:8px">Customers ka saara payment admin ke account me aata hai. Delivered orders ka paisa, ${s.commission||10}% commission kaatkar, admin yahan likhe account me transfer karega.</div>
+      <div style="font-size:11px;color:#888;margin-bottom:8px">All customer payments come to the admin account. For delivered orders, admin will transfer the money, minus ${s.commission||10}% commission, to the account written here.</div>
       <textarea id="sPayoutInfo" placeholder="eSewa/Khalti number ya Bank name + account no. + account holder" style="width:100%;min-height:60px;padding:8px;border:1px solid #ddd;border-radius:6px">${s.payoutInfo||''}</textarea>
       <button onclick="sellerSavePayoutInfo()" style="margin-top:6px;background:#2e7d32;color:#fff;border:none;padding:6px 14px;border-radius:6px;cursor:pointer">Save</button>
     </div>
@@ -5200,7 +5184,7 @@ function getAIFallback(msg){
   if(m.includes('return')||m.includes('refund'))return 'Returns within '+(SETTINGS.returnDays||7)+' days. Contact us on WhatsApp!';
   if(m.includes('deliver'))return 'Free delivery over Rs.'+(SETTINGS.freeDelivery||5000)+'! Standard: Rs.'+(SETTINGS.stdDelivery||200)+'.';
   if(m.includes('pay'))return 'We accept Cash on Delivery, eSewa, Khalti, Cards, and EMI plans.';
-  if(m.includes('hi')||m.includes('hello')||m.includes('namaste'))return 'Namaste! Welcome to '+SETTINGS.storeName+'! How can I help?';
+  if(m.includes('hi')||m.includes('hello')||m.includes('namaste'))return 'Hello! Welcome to '+SETTINGS.storeName+'! How can I help?';
   return 'For help, WhatsApp us at '+(SETTINGS.phone||'our number')+' or use the Agent tab.';
 }
 function renderSellerList(){
@@ -5256,7 +5240,7 @@ async function getSellerAutoReply(customerMsg,sid){
       if(data.content&&data.content[0]){addSellerReply(sid,data.content[0].text);return;}
     }catch(e){}
   }
-  const fb=['Thank you! Will get back shortly. 🙏','Namaste! Received your message.','Thanks! Checking and will reply soon.'];
+  const fb=['Thank you! Will get back shortly. 🙏','Hello! Received your message.','Thanks! Checking and will reply soon.'];
   addSellerReply(sid,fb[Math.floor(Math.random()*fb.length)]);
 }
 function addSellerReply(sid,text){
@@ -5449,7 +5433,7 @@ init();
       <label style="font-size:12px;font-weight:600;display:block;margin-bottom:5px">Email Address *</label>
       <input class="inpf" id="resetEmail" type="email" placeholder="your@email.com" style="margin-bottom:10px">
       <div id="resetMsg" style="font-size:12px;margin-bottom:10px;display:none"></div>
-      <button onclick="requestAdminReset()" class="btn" style="background:#6a1b9a;color:#fff;width:100%;margin-bottom:8px">📨 Admin se approval mangwao (link email pe aayega)</button>
+      <button onclick="requestAdminReset()" class="btn" style="background:#6a1b9a;color:#fff;width:100%;margin-bottom:8px">📨 Request approval from admin (link will be emailed)</button>
       <div style="display:flex;gap:8px">
         <button onclick="sendPasswordReset()" class="btn red" style="flex:1">Send Reset Link</button>
         <button onclick="document.getElementById('mPasswordReset').style.display='none'" class="btn" style="background:#eee;color:#333;flex:1">Cancel</button>
@@ -6785,11 +6769,11 @@ function _ordRefresh(){
 }
 function editOrderAmount(oid,role){
   const a=_ordActor(oid,role);if(!a)return;const o=a.o;
-  if(o.status==='Cancelled'){toast('⚠️ Cancelled order ka amount edit nahi ho sakta');return;}
-  if(!a.all){toast('⚠️ Is order mein dusre sellers ke products bhi hain — amount sirf admin edit kar sakta hai');return;}
+  if(o.status==='Cancelled'){toast('⚠️ The amount of a cancelled order cannot be edited');return;}
+  if(!a.all){toast('⚠️ This order includes products from other sellers — only admin can edit the amount');return;}
   openTextInput('💰 Edit order amount','New grand total ('+SETTINGS.currencySymbol+') — current: '+o.total.toLocaleString(),String(o.total),v=>{
     const n=Math.round(parseFloat(String(v).replace(/,/g,'')));
-    if(!isFinite(n)||n<0){toast('⚠️ Valid amount daalo');return;}
+    if(!isFinite(n)||n<0){toast('⚠️ Enter a valid amount');return;}
     const upd={total:n,amtEdited:true,editedBy:a.by,origTotal:o.origTotal!=null?o.origTotal:o.total};
     Object.assign(o,upd);updateOrderInFirestore(oid,upd);
     toast('✅ Amount updated to '+SETTINGS.currencySymbol+' '+n.toLocaleString());_ordRefresh();
@@ -6797,11 +6781,11 @@ function editOrderAmount(oid,role){
 }
 function staffCancelOrder(oid,role){
   const a=_ordActor(oid,role);if(!a)return;const o=a.o;
-  if(o.status==='Cancelled'||o.status==='Delivered'){toast('⚠️ Ye order cancel nahi ho sakta ('+o.status+')');return;}
+  if(o.status==='Cancelled'||o.status==='Delivered'){toast('⚠️ This order cannot be cancelled ('+o.status+')');return;}
   openTextInput('🚫 Cancel order '+oid,'Reason (e.g. customer ordered by mistake)','Customer ordered by mistake',reason=>{
     if(!a.all){ // mixed-seller order: seller sends request to admin
       o.cancelReq=a.by+': '+reason;updateOrderInFirestore(oid,{cancelReq:o.cancelReq});
-      toast('✅ Order mein dusre sellers ke items bhi hain — cancel request admin ko bhej di');_ordRefresh();return;
+      toast('✅ This order includes items from other sellers — cancel request sent to admin');_ordRefresh();return;
     }
     const paid=/Card|QR|Split/.test(o.pay||'');
     o.status='Cancelled';o.payStatus=paid?'Refund Pending':'Cancelled';o.cancelReq=null;
@@ -6815,7 +6799,7 @@ function staffCancelOrder(oid,role){
 // ── Seller: customer info edit (ownership check) + refresh fix ──
 function sellerEditInfo(oid){
   const a=_ordActor(oid,'seller');if(!a)return;
-  if(a.o.status==='Cancelled'){toast('⚠️ Cancelled order edit nahi ho sakta');return;}
+  if(a.o.status==='Cancelled'){toast('⚠️ A cancelled order cannot be edited');return;}
   openEditCustomer(oid);
 }
 (function(){
@@ -6846,7 +6830,7 @@ function startStockLogs(){
   _slKey=key;STOCKLOGS=[];
   const q=isAdminUser()?db.collection('stockLogs'):db.collection('stockLogs').where('sellerId','==',u.uid);
   _slUnsub=q.onSnapshot(sn=>{STOCKLOGS=sn.docs.map(d=>d.data());_stockRefresh();},
-    e=>{console.error('stockLogs',e);toast('⚠️ Stock logs load nahi hue — Firestore rules publish karo');});
+    e=>{console.error('stockLogs',e);toast('⚠️ Stock logs failed to load — publish the Firestore rules');});
 }
 function _stockRefresh(){
   if(typeof loggedAdmin!=='undefined'&&loggedAdmin&&curATab==='Stock')renderAdmin('Stock');
@@ -6867,13 +6851,13 @@ function _stockLogDirect(p,type,qty,before,note){
 // change stock by delta (+/-) and write ledger entry in one batch
 async function stockApply(p,type,delta,date,note){
   const before=p.stock||0,after=before+delta;
-  if(after<0){toast('⚠️ Stock negative nahi ho sakta');return false;}
+  if(after<0){toast('⚠️ Stock cannot be negative');return false;}
   const e=_stockEntry(p,type,delta,before,after,date,note);
   const b=db.batch();
   b.update(db.collection('products').doc(String(p.id)),{stock:firebase.firestore.FieldValue.increment(delta)});
   b.set(db.collection('stockLogs').doc(e.id),e);
   try{await b.commit();}
-  catch(err){console.error(err);toast('⚠️ Stock save fail ('+(err.code||err.message)+') — Firestore rules publish karo');return false;}
+  catch(err){console.error(err);toast('⚠️ Stock save failed ('+(err.code||err.message)+') — publish the Firestore rules');return false;}
   p.stock=after;STOCKLOGS.push(e);
   return true;
 }
@@ -6912,10 +6896,10 @@ async function saveStockModal(){
   const p=PRODS.find(x=>x.id==_msPid);if(!_canStock(p))return;
   const q=parseInt(byId('ms_qty').value),date=byId('ms_date').value||localDateStr(),note=byId('ms_note').value.trim();
   const err=m=>{const e=byId('msErr');e.textContent=m;e.classList.remove('hidden');};
-  if(isNaN(q)||q<0)return err('Valid quantity daalo');
+  if(isNaN(q)||q<0)return err('Enter a valid quantity');
   let ok;
   if(_msMode==='in'){
-    if(q<1)return err('Quantity 1 ya usse zyada honi chahiye');
+    if(q<1)return err('Quantity must be 1 or more');
     ok=await stockApply(p,'in',q,date,note);
   }else{
     const delta=q-(p.stock||0);
@@ -6982,12 +6966,12 @@ function stockView(o){
     <td style="white-space:nowrap"><button class="btn green sm" onclick="openStockModal(${p.id},'in')">➕ Add</button> <button class="btn sm" style="background:#6a1b9a;color:#fff" onclick="openStockModal(${p.id},'adjust')">⚖️</button></td></tr>`;}).join('')||`<tr><td colspan="8" style="text-align:center;color:#999;padding:20px">No products</td></tr>`}
   </tbody></table></div></div>
   <div class="panel" style="margin-bottom:16px"><div style="padding:12px 14px;font-weight:700">📅 Date-wise ledger</div><div style="overflow-x:auto"><table><thead><tr><th>Date</th><th>Product</th><th ${th}>Opening</th><th ${th}>+ Added</th><th ${th}>− Sold</th><th ${th}>↩ Returned</th><th ${th}>± Adjust</th><th ${th}>Closing</th></tr></thead><tbody>
-  ${rows.map(r=>`<tr><td style="white-space:nowrap">${r.date}</td><td>${_esc(r.name)}</td><td style="text-align:right">${r.open}</td>${num(r.in,'#2e7d32')}${num(r.sold,'#c62828')}${num(r.ret,'#2e7d32')}${num(r.adj,'#6a1b9a')}<td style="text-align:right;font-weight:800">${r.close}</td></tr>`).join('')||`<tr><td colspan="8" style="text-align:center;color:#999;padding:20px">Is period mein koi stock movement nahi hui</td></tr>`}
+  ${rows.map(r=>`<tr><td style="white-space:nowrap">${r.date}</td><td>${_esc(r.name)}</td><td style="text-align:right">${r.open}</td>${num(r.in,'#2e7d32')}${num(r.sold,'#c62828')}${num(r.ret,'#2e7d32')}${num(r.adj,'#6a1b9a')}<td style="text-align:right;font-weight:800">${r.close}</td></tr>`).join('')||`<tr><td colspan="8" style="text-align:center;color:#999;padding:20px">No stock movement in this period</td></tr>`}
   </tbody></table></div></div>
   <div class="panel"><div style="padding:12px 14px;font-weight:700">🧾 Stock entries (who added what)</div><div style="overflow-x:auto"><table><thead><tr><th>Date</th><th>Product</th><th>Type</th><th ${th}>Qty</th><th ${th}>Before → After</th><th>By</th><th>Note</th></tr></thead><tbody>
   ${logs.map(l=>`<tr><td style="white-space:nowrap">${l.date}</td><td>${_esc(l.pname||'')}</td><td>${_TYPE_LBL[l.type]||l.type}</td><td style="text-align:right;font-weight:700;color:${l.qty>=0?'#2e7d32':'#c62828'}">${l.qty>0?'+':''}${l.qty}</td><td style="text-align:right">${l.before} → ${l.after}</td><td>${_esc(l.by||'')}</td><td>${_esc(l.note||'')}</td></tr>`).join('')||`<tr><td colspan="7" style="text-align:center;color:#999;padding:20px">No entries</td></tr>`}
   </tbody></table></div></div>
-  <div style="font-size:11px;color:#888;margin-top:8px">Sold = customer orders placed after stock tracking started. Cancelled orders ka stock "Returned" mein wapas judta hai.</div>`;
+  <div style="font-size:11px;color:#888;margin-top:8px">Sold = customer orders placed after stock tracking started. Stock of cancelled orders is added back under "Returned".</div>`;
 }
 function exportStockCsv(){
   const r=window._stockCsv||[];
@@ -7107,7 +7091,7 @@ function aiCustomerSystem(msg){
   return `You are "${aiBrand()} AI", the support assistant of ${aiBrand()} (Nepal furniture marketplace).
 RULES:
 - SCOPE (strict): you ONLY help with THIS website: its products, prices, stock, offers, orders, delivery, returns, payments, sellers and how to use the site. For anything else (general knowledge, other websites/shops/brands, coding, news, politics, health, homework, jokes, translations, etc.) politely refuse in one short sentence and offer to help with the store instead. Never recommend, compare or mention other stores or websites.
-- GREETING: when the customer greets you (hi, hello, namaste...), greet them by name if known ("Namaste <name>!") and welcome them to ${aiBrand()}. Always call the store "${aiBrand()}" — never use any other or older store name.
+- GREETING: when the customer greets you (hi, hello, namaste...), greet them by name if known ("Hello <name>!") and welcome them to ${aiBrand()}. Always call the store "${aiBrand()}" — never use any other or older store name.
 - Reply in the SAME language/script the customer writes in (English, Nepali, Roman Nepali, Hindi/Hinglish). Be warm, short (max ~90 words), no markdown tables.
 - Answer ONLY from the data below. If a product/price/stock/policy is not in the data, say you are not sure — never invent prices, stock, delivery dates or discounts.
 - Stock: say "in stock", "only few left" or "out of stock" (never exact counts).
@@ -7140,22 +7124,22 @@ async function sendAIMessage(){
 }
 
 // ── Seller AI help (own data only) ──
-const _sAI={msgs:[{r:'bot',t:'Namaste! Main aapka AI Help hoon. Apne stock, orders, sales ya panel ke kisi bhi option ke baare mein poochiye.'}],hist:[],busy:false};
+const _sAI={msgs:[{r:'bot',t:'Hello! I am your AI Help. Ask me about your stock, orders, sales or any option in the panel.'}],hist:[],busy:false};
 function _sAIBubble(m){
   const me=m.r==='me';
   return `<div style="align-self:${me?'flex-end':'flex-start'};max-width:85%;padding:8px 12px;border-radius:12px;font-size:13px;line-height:1.5;background:${me?'#c62828':'#f1f3f4'};color:${me?'#fff':'#222'}">${_esc(m.t).replace(/\n/g,'<br>')}</div>`;
 }
 function _sAIPaint(){const el=byId('sAIMsgs');if(!el)return;el.innerHTML=_sAI.msgs.map(_sAIBubble).join('');el.scrollTop=el.scrollHeight;}
 function sAIHelp(S){
-  if(_sAI.msgs.length===1&&_sAI.msgs[0].r==='bot')_sAI.msgs[0].t=`Namaste ${S.name}! 🙏 ${aiBrand()} ke seller panel mein aapka swagat hai. Main aapka AI Help hoon — stock, orders, sales ya panel ke baare mein poochiye.`;
+  if(_sAI.msgs.length===1&&_sAI.msgs[0].r==='bot')_sAI.msgs[0].t=`Hello ${S.name}! 🙏 Welcome to the ${aiBrand()} seller panel. I am your AI Help — ask me about stock, orders, sales or the panel.`;
   setTimeout(_sAIPaint,0);
   const chip=q=>`<button class="btn sm" style="background:#eee;color:#333" onclick="byId('sAIInput').value='${q}';sendSellerAI()">${q}</button>`;
   return `<div class="dtitle">🤖 AI Help</div>
   <div class="panel" style="padding:12px">
     <div id="sAIMsgs" style="height:380px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding:4px"></div>
     <div style="display:flex;flex-wrap:wrap;gap:6px;margin:10px 0">${chip('Low stock products')}${chip('Pending orders')}${chip('My sales summary')}${chip('How to add stock?')}${chip('How to cancel an order?')}</div>
-    <div style="display:flex;gap:6px"><input id="sAIInput" class="inpf" placeholder="Apna sawal likhiye..." maxlength="500" style="flex:1" onkeydown="if(event.key==='Enter')sendSellerAI()"><button class="btn green" onclick="sendSellerAI()">Send</button></div>
-    <div style="font-size:11px;color:#888;margin-top:6px">AI sirf aapka apna data dekhta hai aur guide karta hai — wo khud koi order ya stock change nahi karta.</div>
+    <div style="display:flex;gap:6px"><input id="sAIInput" class="inpf" placeholder="Type your question..." maxlength="500" style="flex:1" onkeydown="if(event.key==='Enter')sendSellerAI()"><button class="btn green" onclick="sendSellerAI()">Send</button></div>
+    <div style="font-size:11px;color:#888;margin-top:6px">The AI only sees your own data and guides you — it never changes any order or stock itself.</div>
   </div>`;
 }
 function _sMine(S){
@@ -7190,10 +7174,10 @@ Approx total sales (non-cancelled, list prices): ${cur}${sold}`;
 }
 function sellerAILocal(msg,S){
   const m=msg.toLowerCase(),{prods,orders}=_sMine(S),cur=SETTINGS.currencySymbol;
-  if(/^\s*(hi+|hello+|hey+|namaste|namaskar|good (morning|evening|afternoon))\b/.test(m))return `Namaste ${S.name}! 🙏 ${aiBrand()} mein aapka swagat hai. Main aapki kya madad kar sakta hoon?`;
+  if(/^\s*(hi+|hello+|hey+|namaste|namaskar|good (morning|evening|afternoon))\b/.test(m))return `Hello ${S.name}! 🙏 Welcome to ${aiBrand()}. How can I help you?`;
   if(/low|kam|stock|maal|saman/.test(m)&&!/how|kaise|kasari|add/.test(m)){
     const low=prods.filter(p=>(p.stock||0)<6);
-    return low.length?'⚠️ Low / out of stock:\n'+low.map(p=>`• ${p.name}: ${p.stock}`).join('\n'):'✅ Sab products ka stock theek hai (6 se zyada).';
+    return low.length?'⚠️ Low / out of stock:\n'+low.map(p=>`• ${p.name}: ${p.stock}`).join('\n'):'✅ All products are well stocked (more than 6).';
   }
   if(/pending|new order|naya order|nayaa/.test(m)){
     const p=orders.filter(o=>o.status==='Pending');return `📋 Pending orders: ${p.length}`+(p.length?'\n'+p.slice(0,8).map(o=>'• '+o.id+' — '+(o.customer||'')).join('\n'):'');
@@ -7201,10 +7185,10 @@ function sellerAILocal(msg,S){
   if(/sale|sales|bikri|revenue|summary/.test(m)){
     const ok=orders.filter(o=>o.status!=='Cancelled');return `📈 Orders: ${orders.length} (cancelled ${orders.length-ok.length})\nApprox sales: ${cur} ${ok.reduce((a,o)=>a+_sOrderLine(o,S).amt,0).toLocaleString()}`;
   }
-  if(/add.*stock|stock.*add|stock kaise|stock kasari/.test(m))return 'Stock tab kholiye → product ki row mein ➕ Add dabaiye → quantity, date aur note daaliye → Save. Galat count ho to ⚖️ se sahi quantity set karein.';
-  if(/cancel/.test(m))return 'Orders tab → order card par 🚫 Cancel Order dabaiye aur reason likhiye. Agar order mein dusre seller ke items bhi hain to request admin ko jaati hai.';
-  if(/print|invoice/.test(m))return 'Orders tab → order card par 🖨️ Print Invoice (ya 📥 PDF / 📱 WhatsApp) dabaiye. Amount ya customer info badalni ho to pehle 💰 Edit Amount / ✏️ Edit Customer Info karein.';
-  return 'AI abhi available nahi hai. Aap "Low stock", "Pending orders", "My sales summary" ya "How to add stock" poochh sakte hain.';
+  if(/add.*stock|stock.*add|stock kaise|stock kasari/.test(m))return 'Open the Stock tab → press ➕ Add on the product row → enter quantity, date and note → Save. If the count is wrong, use ⚖️ to set the correct quantity.';
+  if(/cancel/.test(m))return 'Orders tab → press 🚫 Cancel Order on the order card and write a reason. If the order has items from other sellers, the request goes to admin.';
+  if(/print|invoice/.test(m))return 'Orders tab → press 🖨️ Print Invoice (or 📥 PDF / 📱 WhatsApp) on the order card. To change the amount or customer info, first use 💰 Edit Amount / ✏️ Edit Customer Info.';
+  return 'AI is not available right now. You can ask "Low stock", "Pending orders", "My sales summary" or "How to add stock".';
 }
 async function sendSellerAI(){
   const inp=byId('sAIInput');if(!inp||_sAI.busy)return;
@@ -7287,14 +7271,14 @@ function heroAdminHTML(){
   const n=d.slides.length;
   return `<div class="panel" style="padding:18px;margin-bottom:16px">
     <div style="font-weight:700;margin-bottom:6px">🖼️ Hero Slider Pictures</div>
-    <div style="font-size:12px;color:#666;margin-bottom:12px">Home page ke "Up to 50% OFF" ke peeche pictures slide hongi. <b>1 se 6 pictures</b> jitni chahein daalein. 1 picture ho to slide nahi hogi, 2 ya zyada ho to slide hongi. Khali chhodenge to default designed slides dikhengi.</div>
+    <div style="font-size:12px;color:#666;margin-bottom:12px">Pictures will slide behind "Up to 50% OFF" on the home page. Add <b>1 to 6 pictures</b>, as many as you like. With 1 picture there is no sliding; with 2 or more they slide. If left empty, the default designed slides are shown.</div>
     <div style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:12px">
       ${d.slides.map((s,i)=>`<div style="width:130px;border:1px solid #ddd;border-radius:8px;overflow:hidden;background:#fafafa">
         <div style="height:80px;background:#eee url('${String(s.url).replace(/'/g,'%27')}') center/cover"></div>
         <div style="display:flex;justify-content:space-between;padding:4px 6px;font-size:12px">
           <span>#${i+1}</span>
           <span><a href="#" onclick="heroMove(${i},-1);return false">◀</a> <a href="#" onclick="heroMove(${i},1);return false">▶</a> <a href="#" style="color:#c62828" onclick="heroDel(${i});return false">🗑️</a></span>
-        </div></div>`).join('')||'<div style="color:#999;font-size:13px">Abhi koi picture nahi — default slides dikh rahi hain.</div>'}
+        </div></div>`).join('')||'<div style="color:#999;font-size:13px">No pictures yet — default slides are showing.</div>'}
     </div>
     <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px">
       <label class="btn blue sm" style="cursor:pointer">📤 Upload pictures<input type="file" accept="image/*" multiple style="display:none" onchange="heroAddFiles(this)"></label>
@@ -7308,7 +7292,7 @@ function heroAdminHTML(){
         </select></label>
       <button class="btn red" style="padding:9px 20px" onclick="heroSave()">💾 Save Slider (${n} picture${n===1?'':'s'})</button>
     </div>
-    <div style="font-size:11px;color:#999;margin-top:8px">Tip: wide pictures (landscape, 1600×600) sabse acchi dikhti hain. Upload hui pictures apne aap chhoti (compress) ho jaati hain.</div>
+    <div style="font-size:11px;color:#999;margin-top:8px">Tip: wide pictures (landscape, 1600×600) look best. Uploaded pictures are compressed automatically.</div>
   </div>`;
 }
 function _heroRefresh(){if(typeof loggedAdmin!=='undefined'&&loggedAdmin&&curATab==='Homepage')renderAdmin('Homepage');}
@@ -7327,16 +7311,16 @@ async function heroAddFiles(inp){
   const d=_heroDr(),files=[...inp.files];inp.value='';
   for(const f of files){
     if(d.slides.length>=6){toast('⚠️ Max 6 pictures');break;}
-    if(!/^image\//.test(f.type)){toast('⚠️ Sirf image file');continue;}
+    if(!/^image\//.test(f.type)){toast('⚠️ Image files only');continue;}
     try{d.slides.push({id:'h'+Date.now()+Math.floor(Math.random()*1000),url:await _heroCompress(f)});}
-    catch(e){toast('⚠️ Image load nahi hui');}
+    catch(e){toast('⚠️ Image failed to load');}
   }
   _heroRefresh();
 }
 function heroAddUrl(){
   const d=_heroDr(),v=(byId('heroUrl').value||'').trim();
   if(!v)return;
-  if(!/^(https?:\/\/|\/)/i.test(v)){toast('⚠️ URL http(s):// ya / se shuru ho');return;}
+  if(!/^(https?:\/\/|\/)/i.test(v)){toast('⚠️ URL must start with http(s):// or /');return;}
   if(d.slides.length>=6){toast('⚠️ Max 6 pictures');return;}
   d.slides.push({id:'h'+Date.now(),url:v});_heroRefresh();
 }
@@ -7345,7 +7329,7 @@ function heroMove(i,dir){const a=_heroDr().slides,j=i+dir;if(j<0||j>=a.length)re
 async function heroSave(){
   const d=_heroDr();
   const payload={slides:d.slides,interval:d.interval||4,updated:Date.now()};
-  if(JSON.stringify(payload).length>900000){toast('⚠️ Pictures bahut bhaari hain — kam ya chhoti pictures use karein, ya URL se add karein');return;}
+  if(JSON.stringify(payload).length>900000){toast('⚠️ Pictures are too large — use fewer or smaller pictures, or add them by URL');return;}
   try{await db.collection('settings').doc('hero').set(payload);HERO={slides:d.slides,interval:payload.interval};_heroDraft=null;heroRender();toast('✅ Hero slider saved!');_heroRefresh();}
   catch(e){console.error(e);toast('⚠️ Save fail ('+(e.code||e.message)+')');}
 }
@@ -7364,7 +7348,7 @@ function aiBrand(){return (typeof siteName==='function'&&siteName())||SETTINGS.s
 function aiCustName(){return (loggedCust&&loggedCust.name)?String(loggedCust.name).trim():'';}
 function aiGreeting(){
   const n=aiCustName();
-  return `Namaste${n?' '+n:''}! 🙏 Welcome to ${aiBrand()}. I'm ${aiBrand()} AI — ask me about products, orders, delivery or offers.`;
+  return `Hello${n?' '+n:''}! 🙏 Welcome to ${aiBrand()}. I'm ${aiBrand()} AI — ask me about products, orders, delivery or offers.`;
 }
 function aiApplyBrand(){
   const h=document.getElementById('aiHdrName');if(h)h.textContent=aiBrand()+' AI Support';
@@ -7386,7 +7370,7 @@ aiApplyBrand();
 
 // ═══════════════ MEDIA STORAGE (photo + video link limit, compress, delete) ═══════════════
 // Photo = base64 JPEG product ma save hunchha (size gannu milchha). Video = link matra (kei MB lidaina), tara count limit chha.
-const MEDIA_DEF={admin:200,seller:20,vAdmin:300,vSeller:30}; // MB / video-link counts (Admin Media tab bata badalna milchha)
+const MEDIA_DEF={admin:200,seller:20,vAdmin:300,vSeller:30}; // MB / video-link counts (can be changed in the Admin Media Storage tab)
 let _mediaOwner=null;
 function _b64Bytes(s){if(!s||typeof s!=='string')return 0;const i=s.indexOf(',');return Math.round((s.length-(i>=0?i+1:0))*0.75);}
 function _fmtB(b){return b>=1048576?(b/1048576).toFixed(2)+' MB':b>=1024?(b/1024).toFixed(1)+' KB':Math.round(b)+' B';}
@@ -7409,8 +7393,8 @@ function mediaBar(label,used,limit,pct,extra){
 function mediaPanel(o){
   const u=mediaUsage(o),vp=u.vlimit?Math.min(100,Math.round(u.vid/u.vlimit*100)):100;
   const full=u.pct>=90;
-  const warn=u.pct>=100?'<div style="background:#ffebee;color:#c62828;padding:10px;border-radius:8px;margin-bottom:12px;font-size:13px">🚫 Photo storage <b>full</b> — nayã photo thapna milchhaina. Tala compress garnus ya photo/video delete garnus.</div>'
-    :full?'<div style="background:#fff3e0;color:#e65100;padding:10px;border-radius:8px;margin-bottom:12px;font-size:13px">⚠️ Storage lagbhag full ('+u.pct+'%). Compress garnus ya purano photo delete garnus.</div>':'';
+  const warn=u.pct>=100?'<div style="background:#ffebee;color:#c62828;padding:10px;border-radius:8px;margin-bottom:12px;font-size:13px">🚫 Photo storage is <b>full</b> — you cannot add new photos. Compress or delete photos/videos below.</div>'
+    :full?'<div style="background:#fff3e0;color:#e65100;padding:10px;border-radius:8px;margin-bottom:12px;font-size:13px">⚠️ Storage almost full ('+u.pct+'%). Compress or delete old photos.</div>':'';
   const bulk=full?`<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px"><button class="btn orange" onclick="mediaCompressAll('${_esc(o)}','med')">🗜️ Compress all photos (Medium)</button><button class="btn red" onclick="mediaCompressAll('${_esc(o)}','strong')">🗜️ Compress all (Strong)</button></div>`:'';
   const rows=u.prods.filter(p=>p.img||p.video).map(p=>`<tr>
     <td style="width:52px">${p.img?`<img src="${p.img}" style="width:44px;height:44px;object-fit:cover;border-radius:6px">`:`<div style="width:44px;height:44px;background:#fff8f0;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:22px">${p.emoji||'📦'}</div>`}</td>
@@ -7420,22 +7404,22 @@ function mediaPanel(o){
     <td style="white-space:nowrap">${p.img?`<button class="btn blue sm" title="Compress photo" onclick="mediaCompressOne(${p.id},'med')">🗜️</button> <button class="btn red sm" title="Delete photo" onclick="mediaDelPhoto(${p.id})">🖼️🗑️</button> `:''}${p.video?`<button class="btn red sm" title="Delete video link" onclick="mediaDelVideo(${p.id})">🎬🗑️</button>`:''}</td></tr>`).join('');
   return `${warn}
   <div class="panel" style="padding:14px;margin-bottom:14px">
-    ${mediaBar('🖼️ Photos',_fmtB(u.total),_fmtB(u.limit),u.pct,_fmtB(u.left)+' baki · '+u.imgN+' photos')}
-    ${mediaBar('🎬 Video links',u.vid,u.vlimit,vp,u.vleft+' baki')}
-    <div style="font-size:11px;color:#888">Video link ma kei MB use hudaina (link matra save hunchha), tesaile count limit rakhieko ho.</div>
+    ${mediaBar('🖼️ Photos',_fmtB(u.total),_fmtB(u.limit),u.pct,_fmtB(u.left)+' left · '+u.imgN+' photos')}
+    ${mediaBar('🎬 Video links',u.vid,u.vlimit,vp,u.vleft+' left')}
+    <div style="font-size:11px;color:#888">Video links use no MB (only the link is saved), so a count limit is used instead.</div>
   </div>${bulk}
-  <div class="panel"><div style="overflow-x:auto"><table><thead><tr><th>Photo</th><th>Product</th><th>Photo size</th><th>Video link</th><th>Actions</th></tr></thead><tbody>${rows||'<tr><td colspan="5" style="text-align:center;color:#999;padding:18px">Kunai photo/video chhaina.</td></tr>'}</tbody></table></div></div>`;
+  <div class="panel"><div style="overflow-x:auto"><table><thead><tr><th>Photo</th><th>Product</th><th>Photo size</th><th>Video link</th><th>Actions</th></tr></thead><tbody>${rows||'<tr><td colspan="5" style="text-align:center;color:#999;padding:18px">No photos/videos yet.</td></tr>'}</tbody></table></div></div>`;
 }
 function mediaRefresh(){const pg=byId('pg-seller');if(pg&&pg.classList.contains('on'))renderSellerTab();else renderAdmin('Media');}
 function _mSave(p){saveProdToFirestore(p);}
 function mediaDelPhoto(pid){
   const p=PRODS.find(x=>x.id===pid);if(!p||!_mCanEdit(p))return;
-  if(!confirm('Yo product ko photo delete garne? (emoji dekhincha)'))return;
+  if(!confirm('Delete the photo of this product? (an emoji will be shown instead)'))return;
   p.img='';_mSave(p);toast('🗑️ Photo deleted');mediaRefresh();
 }
 function mediaDelVideo(pid){
   const p=PRODS.find(x=>x.id===pid);if(!p||!_mCanEdit(p))return;
-  if(!confirm('Yo product ko video link delete garne?'))return;
+  if(!confirm('Delete the video link of this product?'))return;
   p.video='';_mSave(p);toast('🗑️ Video link deleted');mediaRefresh();
 }
 function _recomp(src,maxDim,q){return new Promise(res=>{const im=new Image();im.onload=()=>{const k=Math.min(1,maxDim/Math.max(im.width,im.height));const c=document.createElement('canvas');c.width=Math.max(1,Math.round(im.width*k));c.height=Math.max(1,Math.round(im.height*k));const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,c.width,c.height);res(c.toDataURL('image/jpeg',q));};im.onerror=()=>res(src);im.src=src;});}
@@ -7448,11 +7432,11 @@ async function _compressProd(p,lv){
 async function mediaCompressOne(pid,lv){
   const p=PRODS.find(x=>x.id===pid);if(!p||!_mCanEdit(p))return;
   toast('🗜️ Compressing...');const s=await _compressProd(p,lv);
-  toast(s?'✅ Saved '+_fmtB(s):'ℹ️ Pahile nai chhoto chha');mediaRefresh();
+  toast(s?'✅ Saved '+_fmtB(s):'ℹ️ Already small');mediaRefresh();
 }
 async function mediaCompressAll(o,lv){
-  const list=PRODS.filter(p=>_mOwner(p)===o&&p.img&&_mCanEdit(p));if(!list.length){toast('Photo chhaina');return;}
-  if(!confirm(list.length+' photos compress garne? (quality ghatchha, undo hudaina)'))return;
+  const list=PRODS.filter(p=>_mOwner(p)===o&&p.img&&_mCanEdit(p));if(!list.length){toast('No photos');return;}
+  if(!confirm(list.length+' photos will be compressed. Quality will drop and this cannot be undone. Continue?'))return;
   let saved=0,i=0;for(const p of list){i++;toast('🗜️ Compressing '+i+'/'+list.length);saved+=await _compressProd(p,lv);}
   toast('✅ Total saved '+_fmtB(saved));mediaRefresh();
 }
@@ -7480,15 +7464,15 @@ function renderAdminMedia(el){
     return `<tr><td><b>${_esc(ow.name)}</b></td><td>${u.imgN}</td><td>${_fmtB(u.total)}</td><td>${_fmtB(u.limit)}</td><td style="color:${_mColor(u.pct)};font-weight:700">${_fmtB(u.left)} (${u.pct}%)</td><td>${u.vid}/${u.vlimit}</td><td>${per}</td><td><button class="btn orange sm" onclick="mediaManage('${_esc(ow.id)}')">Manage</button></td></tr>`;}).join('');
   const cn=(owners.find(x=>x.id===cur)||owners[0]).name;
   el.innerHTML=`<div class="dtitle">🗂️ Media Storage (Photos & Videos)</div>
-  <div class="panel" style="padding:14px;margin-bottom:14px"><div style="font-weight:700;margin-bottom:8px">⚙️ Limits (admin matra badalna sakchha)</div>
+  <div class="panel" style="padding:14px;margin-bottom:14px"><div style="font-weight:700;margin-bottom:8px">⚙️ Limits (only admin can change)</div>
     <div class="fg">
       <div><label>Admin photo limit (MB)</label><input id="ml_admin" type="number" min="0" value="${m.admin??MEDIA_DEF.admin}"></div>
       <div><label>Default seller photo limit (MB)</label><input id="ml_seller" type="number" min="0" value="${m.seller??MEDIA_DEF.seller}"></div>
       <div><label>Admin video-link limit</label><input id="ml_vadmin" type="number" min="0" value="${m.vAdmin??MEDIA_DEF.vAdmin}"></div>
       <div><label>Seller video-link limit</label><input id="ml_vseller" type="number" min="0" value="${m.vSeller??MEDIA_DEF.vSeller}"></div>
     </div><button class="btn orange" style="margin-top:8px" onclick="mediaSaveLimits()">💾 Save limits</button>
-    <div style="font-size:12px;color:#666;margin-top:8px">Store ma jamma photo use: <b>${_fmtB(tot)}</b></div></div>
-  <div class="panel" style="margin-bottom:14px"><div style="overflow-x:auto"><table><thead><tr><th>Owner</th><th>Photos</th><th>Used</th><th>Limit</th><th>Baki</th><th>Videos</th><th>Seller limit (MB)</th><th></th></tr></thead><tbody>${rows}</tbody></table></div></div>
+    <div style="font-size:12px;color:#666;margin-top:8px">Total photo storage used in the store: <b>${_fmtB(tot)}</b></div></div>
+  <div class="panel" style="margin-bottom:14px"><div style="overflow-x:auto"><table><thead><tr><th>Owner</th><th>Photos</th><th>Used</th><th>Limit</th><th>Left</th><th>Videos</th><th>Seller limit (MB)</th><th></th></tr></thead><tbody>${rows}</tbody></table></div></div>
   <div style="font-weight:700;margin:6px 0 10px">📂 Managing: ${_esc(cn)}</div>${mediaPanel(cur)}`;
 }
 (function(){const _ra=renderAdmin;renderAdmin=function(tab){if(tab==='Media'){const el=byId('adminDash');if(el)renderAdminMedia(el);return;}_ra(tab);};})();
@@ -7500,8 +7484,8 @@ function renderAdminMedia(el){
       const eid=editProdId,pe=eid?PRODS.find(x=>x.id===eid):null;
       const o=pe?_mOwner(pe):(loggedSeller?loggedSeller.id:'admin');
       const u=mediaUsage(o),oldB=pe?_b64Bytes(pe.img):0,newB=_b64Bytes(byId('mp_img').value);
-      if(newB>oldB&&u.total-oldB+newB>u.limit){se('mProdErr','🗂️ Photo storage full ('+_fmtB(u.total)+' / '+_fmtB(u.limit)+'). Media Storage ma gayera compress ya delete garnus.');return;}
-      if(gv('mp_video')&&!(pe&&pe.video)&&u.vid>=u.vlimit){se('mProdErr','🎬 Video link limit pugyo ('+u.vlimit+'). Purano video link delete garnus.');return;}
+      if(newB>oldB&&u.total-oldB+newB>u.limit){se('mProdErr','🗂️ Photo storage full ('+_fmtB(u.total)+' / '+_fmtB(u.limit)+'). Compress or delete photos in Media Storage first.');return;}
+      if(gv('mp_video')&&!(pe&&pe.video)&&u.vid>=u.vlimit){se('mProdErr','🎬 Video link limit reached ('+u.vlimit+'). Delete an old video link first.');return;}
     }catch(e){console.error(e);}
     _sp();
   };
@@ -7532,8 +7516,8 @@ function apFilter(){
   const q=(byId('apQ').value||'').toLowerCase().trim(),t=byId('apT').value,sel=byId('apUser'),prev=sel.value;
   const all=_apAccounts().filter(x=>(t==='all'||x.t===t)&&(!q||x.hay.toLowerCase().includes(q)||x.label.toLowerCase().includes(q)));
   const shown=all.slice(0,150);
-  sel.innerHTML=shown.map(x=>`<option value="${_esc(x.v)}"${x.v===prev?' selected':''}>${_esc(x.label)}</option>`).join('')||'<option value="" disabled>Koi account nahi mila</option>';
-  byId('apCount').textContent=all.length+' account'+(all.length===1?'':'s')+(all.length>150?' (pehle 150 dikh rahe hain, search narrow karo)':'');
+  sel.innerHTML=shown.map(x=>`<option value="${_esc(x.v)}"${x.v===prev?' selected':''}>${_esc(x.label)}</option>`).join('')||'<option value="" disabled>No accounts found</option>';
+  byId('apCount').textContent=all.length+' account'+(all.length===1?'':'s')+(all.length>150?' (showing the first 150, narrow your search)':'');
   if(sel.value&&!shown.some(x=>x.v===sel.value))sel.value='';
   apPick();
 }
@@ -7541,44 +7525,47 @@ function apPick(){
   const v=byId('apUser').value;
   byId('apCurWrap').style.display=v==='adm'?'block':'none';
   const x=_apAccounts().find(y=>y.v===v);
-  byId('apSelTxt').textContent=x?'Selected: '+x.label.replace(/^\S+\s/,''):'Koi account select nahi hai';
+  byId('apSelTxt').textContent=x?'Selected: '+x.label.replace(/^\S+\s/,''):'No account selected';
+  const L=byId('apLast');if(L)L.textContent=x?apLastText(v):'';
 }
 openAdminPassReset=function(){
   const el=byId('mAdminPassReset');if(!el)return;
   el.innerHTML=`<div class="mbox" style="max-width:460px;max-height:92vh;overflow-y:auto">
    <div style="font-size:16px;font-weight:800;margin-bottom:12px">🔑 Reset Password</div>
    <label style="font-size:12px;font-weight:600">Account search (name / email / phone)</label>
-   <input class="inpf" id="apQ" type="search" autocomplete="off" placeholder="🔍 Type name ya email..." oninput="apFilter()" style="margin:5px 0 8px">
+   <input class="inpf" id="apQ" type="search" autocomplete="off" placeholder="🔍 Type name or email..." oninput="apFilter()" style="margin:5px 0 8px">
    <div style="display:flex;gap:8px;align-items:center;margin-bottom:6px">
      <select class="inpf" id="apT" onchange="apFilter()" style="flex:1"><option value="all">All</option><option value="seller">Sellers</option><option value="customer">Customers</option><option value="employee">Employees</option><option value="admin">Admin</option></select>
      <span id="apCount" style="font-size:12px;color:#666;white-space:nowrap"></span>
    </div>
    <select class="inpf" id="apUser" size="6" onchange="apPick()" style="margin:0 0 6px;height:150px"></select>
-   <div id="apSelTxt" style="font-size:12px;color:#e65100;font-weight:600;margin-bottom:10px"></div>
+   <div id="apSelTxt" style="font-size:12px;color:#e65100;font-weight:600;margin-bottom:4px"></div>
+   <div id="apLast" style="font-size:11px;color:#666;margin-bottom:10px"></div>
+   <div style="font-size:11px;color:#888;background:#f7f7f7;border-radius:6px;padding:7px 9px;margin-bottom:10px">🔒 Old or current passwords cannot be viewed — Firebase stores passwords as an encrypted hash that nobody (not even admin) can see. This only shows when and how a reset was done.</div>
    <div id="apCurWrap" style="display:none"><label style="font-size:12px;font-weight:600">Current admin password *</label><input class="inpf" id="apCur" type="password" autocomplete="current-password" style="margin:5px 0 10px"></div>
    <label style="font-size:12px;font-weight:600">New password * (min 6 characters)</label><input class="inpf" id="apNew" type="text" autocomplete="off" style="margin:5px 0 10px" placeholder="New password">
    <label style="font-size:12px;font-weight:600">Confirm new password *</label><input class="inpf" id="apConf" type="text" autocomplete="off" style="margin:5px 0 10px" placeholder="Repeat password">
    <div id="apMsg" style="font-size:12px;margin-bottom:10px;display:none"></div>
    <div style="display:flex;gap:8px"><button onclick="adminDoPassReset()" class="btn red" style="flex:1">Change Password</button><button onclick="byId('mAdminPassReset').style.display='none'" class="btn" style="background:#eee;color:#333;flex:1">Close</button></div>
-   <div style="margin-top:14px;border-top:1px solid #eee;padding-top:12px"><div style="font-size:12px;color:#666;margin-bottom:6px">Seller / customer ko email se reset link bhi bhej sakte ho:</div>
+   <div style="margin-top:14px;border-top:1px solid #eee;padding-top:12px"><div style="font-size:12px;color:#666;margin-bottom:6px">You can also send a reset link by email to a seller / customer:</div>
    <button onclick="adminSendEmailReset()" style="background:#ff6f00;color:#fff;border:none;padding:10px 16px;border-radius:6px;cursor:pointer;font-size:13px;width:100%">📧 Send reset email</button></div></div>`;
-  el.style.display='flex';apFilter();setTimeout(()=>byId('apQ')&&byId('apQ').focus(),50);
+  el.style.display='flex';apFilter();apLoadLogs();setTimeout(()=>byId('apQ')&&byId('apQ').focus(),50);
 };
 adminDoPassReset=async function(){
   const v=byId('apUser').value,np=byId('apNew').value,cf=byId('apConf').value;
-  if(!v)return _apSay('⚠️ Pehle list se account select karo.');
-  if(np.length<6)return _apSay('⚠️ Password kam se kam 6 characters ka ho.');
-  if(np!==cf)return _apSay('⚠️ Dono password match nahi karte.');
+  if(!v)return _apSay('⚠️ First select an account from the list.');
+  if(np.length<6)return _apSay('⚠️ Password must be at least 6 characters.');
+  if(np!==cf)return _apSay('⚠️ Both passwords do not match.');
   const isEmp=v.startsWith('emp:'),email0=v==='adm'?null:(isEmp?(EMPS.find(x=>x.id===v.slice(4))||{}).email:v.slice(4));
   try{
     if(v==='adm'){
-      const cp=byId('apCur').value;if(!cp)return _apSay('⚠️ Apna current admin password daalo.');
-      const u=auth.currentUser;if(!u||!u.email)return _apSay('❌ Admin ka email login nahi mila. Logout karke dobara login karo.');
+      const cp=byId('apCur').value;if(!cp)return _apSay('⚠️ Enter your current admin password.');
+      const u=auth.currentUser;if(!u||!u.email)return _apSay('❌ Admin email login not found. Log out and log in again.');
       await u.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(u.email,cp));
       await u.updatePassword(np);
-      _apSay('✅ Admin password change ho gaya. Agli baar naye password se login karo.',true);
+      apLog(u.email,'admin password changed');_apSay('✅ Admin password changed. Use the new password next time you log in.',true);
     }else{
-      if(isEmp&&!email0)return _apSay('❌ Employee nahi mila.');
+      if(isEmp&&!email0)return _apSay('❌ Employee not found.');
       if(!firebase.functions)throw {code:'nofn'};
       const e=isEmp?EMPS.find(x=>x.id===v.slice(4)):null;
       const r=await firebase.functions().httpsCallable('adminSetPassword')({email:email0,password:np,create:isEmp});
@@ -7586,31 +7573,33 @@ adminDoPassReset=async function(){
         e.uid=r.data.uid;await _empRegister(e,r.data.uid);
         await db.collection('employees').doc(e.id).update({uid:r.data.uid,needsReset:firebase.firestore.FieldValue.delete()});
       }
-      _apSay('✅ '+email0+' ka password change ho gaya. Ab wo naye password se login kar sakta hai.',true);
+      apLog(email0,'password changed');_apSay('✅ Password changed for '+email0+'. They can now log in with the new password.',true);
     }
     byId('apNew').value='';byId('apConf').value='';if(byId('apCur'))byId('apCur').value='';
   }catch(e){
     const c=(e&&e.code)||'';
-    if(c==='auth/wrong-password'||c==='auth/invalid-credential')return _apSay('❌ Current admin password galat hai.');
-    if(c==='auth/requires-recent-login')return _apSay('❌ Logout karke dobara login karo, phir try karo.');
-    if(c==='functions/permission-denied')return _apSay('❌ Sirf admin account ye kar sakta hai.');
+    if(c==='auth/wrong-password'||c==='auth/invalid-credential')return _apSay('❌ Current admin password is incorrect.');
+    if(c==='auth/requires-recent-login')return _apSay('❌ Log out and log in again, then try.');
+    if(c==='functions/permission-denied')return _apSay('❌ Only the admin account can do this.');
     if(c==='nofn'||/not-found|unavailable|internal|unimplemented/.test(c)){
       // Cloud Function deploy nahi hai -> seller/customer ko automatically reset email bhej do
       if(!isEmp&&email0){
-        try{await auth.sendPasswordResetEmail(email0);
-          return _apSay('ℹ️ Direct password change ke liye Cloud Function "adminSetPassword" deploy karna padta hai (abhi deploy nahi hai). Isliye '+email0+' ko password reset email bhej diya — us link se wo khud naya password set karega.',true);}
-        catch(e2){return _apSay('❌ Email bhi nahi gaya: '+(e2.message||e2.code));}
+        try{await auth.sendPasswordResetEmail(email0);apLog(email0,'reset email');
+          return _apSay('ℹ️ Changing a password directly needs the Cloud Function "adminSetPassword" to be deployed (it is not deployed yet). So a password reset email was sent to '+email0+' — they can set a new password from that link.',true);}
+        catch(e2){return _apSay('❌ Email could not be sent either: '+(e2.message||e2.code));}
       }
-      return _apSay('❌ Employee ka password badalne ke liye Cloud Function "adminSetPassword" deploy karna zaroori hai (functions-adminSetPassword.js file).');
+      return _apSay('❌ Changing an employee password requires deploying the Cloud Function "adminSetPassword" (functions-adminSetPassword.js file).');
     }
     _apSay('❌ Failed: '+(e.message||c));
   }
 };
 adminSendEmailReset=function(){
   const v=byId('apUser').value;
-  if(!v||v==='adm'||v.startsWith('emp:'))return _apSay('⚠️ Seller ya customer select karo (wo email se login karte hain).');
-  const email=v.slice(4);
-  auth.sendPasswordResetEmail(email).then(()=>_apSay('✅ Reset link bhej diya: '+email,true)).catch(e=>_apSay('❌ '+(e.message||e.code)));
+  if(!v)return _apSay('⚠️ First select an account from the list.');
+  if(v==='adm')return _apSay('⚠️ For admin, use Change Password above with the "Current admin password".');
+  const email=apEmailOf(v);
+  if(!email)return _apSay('❌ No email found for this account.');
+  auth.sendPasswordResetEmail(email).then(()=>{apLog(email,'reset email');_apSay('✅ Reset link sent: '+email+(v.startsWith('emp:')?' (an employee will receive it only if the email is real)':''),true);}).catch(e=>_apSay('❌ '+(e.message||e.code)));
 };
 
 // ═══════════════ STORE PICKUP DISCOUNT ═══════════════
@@ -7648,6 +7637,51 @@ function adminPassResetFor(v){
   const _f=apFilter;
   apFilter=function(){_f();const sel=byId('apUser');if(sel&&!sel.value&&sel.options.length===1&&sel.options[0].value&&(byId('apQ').value||'').trim()){sel.value=sel.options[0].value;apPick();}};
 })();
+
+// ═══════════════ Reset log (sirf kab/kaise reset hua — password kabhi save nahi hota) ═══════════════
+let _apLogs={};
+function apEmailOf(v){
+  if(v==='adm')return (auth.currentUser||{}).email||'';
+  if(v.startsWith('emp:'))return ((EMPS||[]).find(e=>e.id===v.slice(4))||{}).email||'';
+  return v.slice(4);
+}
+function apLog(email,method){
+  if(!email)return;
+  const rec={email:String(email).toLowerCase(),method,by:'admin',at:Date.now()};
+  _apLogs[rec.email]=rec;
+  try{db.collection('resetLogs').add(rec).catch(()=>{});}catch(e){}
+  if(byId('apLast')&&byId('apUser'))apPick();
+}
+function apLoadLogs(){
+  try{db.collection('resetLogs').orderBy('at','desc').limit(500).get().then(snap=>{
+    const m={};snap.forEach(d=>{const r=d.data();if(r.email&&!m[r.email])m[r.email]=r;});
+    _apLogs=Object.assign(m,_apLogs);if(byId('apUser'))apPick();
+  }).catch(()=>{});}catch(e){}
+}
+function apLastText(v){
+  const r=_apLogs[String(apEmailOf(v)).toLowerCase()];
+  if(!r)return 'Last reset: no record yet';
+  return 'Last reset: '+new Date(r.at).toLocaleString()+' — '+r.method;
+}
+
+// ═══════════════ Card payment by secure link (card number site par nahi) ═══════════════
+function renderConfCard(o){
+  const el=byId('confCardPay');if(!el)return;
+  if(!o||!/^Card Payment/.test(o.pay||'')){el.innerHTML='';return;}
+  const cs=SETTINGS.currencySymbol,amt=cs+' '+(o.total||0).toLocaleString();
+  el.innerHTML=o.payLink
+    ?`<div style="max-width:460px;margin:0 auto 22px;background:#e3f2fd;border:1px solid #90caf9;border-radius:10px;padding:16px">
+        <div style="font-weight:700;color:#0d47a1;margin-bottom:6px">💳 Pay by card</div>
+        <div style="font-size:12px;color:#444;margin-bottom:10px">Amount: <b>${amt}</b> · Order ID: <b>${o.id}</b><br>Write the order ID in the note/reference on the payment page.</div>
+        <button class="btn blue" style="padding:12px 26px;font-size:15px" onclick="payByCard('${o.id}')">💳 Pay ${amt} by Card</button>
+        <div style="font-size:10px;color:#666;margin-top:8px">The admin will verify your order after payment.</div></div>`
+    :`<div style="max-width:460px;margin:0 auto 22px;background:#fff8e1;border:1px solid #ffe082;border-radius:10px;padding:14px;font-size:13px;color:#6d4c00">💳 For card payment, the admin will send you a payment link (WhatsApp or email). Amount: <b>${amt}</b></div>`;
+}
+function payByCard(oid){
+  const o=ORDERS.find(x=>x.id===oid);if(!o||!o.payLink)return;
+  try{navigator.clipboard&&navigator.clipboard.writeText(o.id);}catch(e){}
+  window.open(o.payLink,'_blank','noopener');
+}
 </script>
 </body>
 </html>
