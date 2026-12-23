@@ -251,7 +251,7 @@ img{max-width:100%}
 </style>
 
 <script>
-// ═══════════ INSPECT LOCK (deterrent only) — banner ma 5 click → admin login → unlock ═══════════
+// ═══════════ INSPECT LOCK (deterrent only) — माथिको store नाम (logo) मा 5 click → admin login → unlock ═══════════
 (function(){
   let open=sessionStorage.getItem('kf_dev')==='1', n=0, timer=null;
   document.addEventListener('contextmenu',e=>{
@@ -265,7 +265,7 @@ img{max-width:100%}
     }
   },true);
   document.addEventListener('click',e=>{
-    if(open || !e.target.closest('#hero,#flashBanner') || e.target.closest('button,a,.hDots')) return;
+    if(open || !e.target.closest('.logo')?.querySelector('#mainLogo')) return;
     n++; clearTimeout(timer); timer=setTimeout(()=>{n=0;},3000);
     if(n>=5){n=0; ask();}
   });
@@ -310,7 +310,7 @@ img{max-width:100%}
 </div>
 <div id="mainNav">
   <div id="navRow">
-    <div class="logo" onclick="goHome();window._registerLogoClick&&window._registerLogoClick();" title=""><span id="mainLogo">SHUKLA<em>E-SHOPPING</em></span></div>
+    <div class="logo" onclick="goHome();" title=""><span id="mainLogo">SHUKLA<em>E-SHOPPING</em></span></div>
     <div class="liveClockText" style="font-size:12px;font-weight:700;color:#fff;background:rgba(0,0,0,.15);padding:3px 10px;border-radius:4px;width:100%;order:1;text-align:center"></div>
     <div class="sbar"><input id="searchQ" placeholder="Search sofas, beds, decor..." onkeydown="if(event.key==='Enter')doSearch()"><button onclick="doSearch()">🔍</button></div>
     <div class="navIcons">
