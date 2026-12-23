@@ -245,82 +245,60 @@ img{max-width:100%}
   .sec{padding:14px 12px}
   th,td{padding:7px 8px;font-size:12px}
 }
+.chatBox{max-height:calc(100vh - 100px);max-height:calc(100dvh - 100px)}
+.chatHdr{flex-shrink:0}
+#chatTabAI,#chatTabSeller,#chatTabHuman{flex:0 1 290px;min-height:0;overflow-y:auto}
 </style>
 
 <script>
-// ═══════════ CONSOLE PROTECTION ═══════════
-(function(){ return;
-  let devtoolsOpen = false;
-  let adminConsoleUnlocked = false;
-  const threshold = 160;
-
-  // ── SECRET UNLOCK: Logo pe 5 baar click ──
-  let logoClickCount = 0;
-  let logoClickTimer = null;
-  window._registerLogoClick = function(){
-    logoClickCount++;
-    clearTimeout(logoClickTimer);
-    logoClickTimer = setTimeout(function(){ logoClickCount = 0; }, 3000);
-    if(logoClickCount >= 5){
-      logoClickCount = 0;
-      const pwd = prompt('🔐 Admin Console Access\nEnter password:');
-      // Admin password check
-      if(typeof ADMIN !== 'undefined' && pwd && pwd === ADMIN.pass){
-        adminConsoleUnlocked = true;
-        alert('✅ Console access unlocked!\nYou can now open DevTools with F12.');
-        // Re-enable F12 and right-click temporarily
-        document.removeEventListener('contextmenu', blockContext, true);
-        document.removeEventListener('keydown', blockKeys, true);
-        console.clear();
-        console.log('%c✅ ADMIN CONSOLE UNLOCKED', 'color:green;font-size:20px;font-weight:bold;');
-        console.log('%cKharel Furniture — Admin Debug Mode', 'color:#333;font-size:14px;');
-      } else if(pwd !== null){
-        alert('❌ Wrong password!');
-      }
+// ═══════════ INSPECT LOCK (deterrent only) — banner ma 5 click → admin login → unlock ═══════════
+(function(){
+  let open=sessionStorage.getItem('kf_dev')==='1', n=0, timer=null;
+  document.addEventListener('contextmenu',e=>{
+    if(!open && !(e.target.closest&&e.target.closest('input,textarea'))) e.preventDefault();
+  },true);
+  document.addEventListener('keydown',e=>{
+    if(open) return;
+    const c=e.code, mod=e.ctrlKey||e.metaKey;
+    if(e.key==='F12' || (mod&&(e.shiftKey||e.altKey)&&['KeyI','KeyJ','KeyC'].includes(c)) || (mod&&c==='KeyU')){
+      e.preventDefault(); e.stopPropagation();
     }
-  };
-
-  function checkDevTools(){
-    if(adminConsoleUnlocked) return;
-    const widthDiff = window.outerWidth - window.innerWidth;
-    const heightDiff = window.outerHeight - window.innerHeight;
-    if(widthDiff > threshold || heightDiff > threshold){
-      if(!devtoolsOpen){
-        devtoolsOpen = true;
-        console.clear();
-        console.log('%c⛔ WARNING', 'color:red;font-size:40px;font-weight:bold;');
-        console.log('%cYeh admin-only system hai. Unauthorized access illegal hai.', 'color:red;font-size:16px;');
-        console.log('%cThis is a private business system. Unauthorized access is prohibited.', 'color:orange;font-size:14px;');
-      }
-    } else {
-      devtoolsOpen = false;
-    }
+  },true);
+  document.addEventListener('click',e=>{
+    if(open || !e.target.closest('#hero,#flashBanner') || e.target.closest('button,a,.hDots')) return;
+    n++; clearTimeout(timer); timer=setTimeout(()=>{n=0;},3000);
+    if(n>=5){n=0; ask();}
+  });
+  function ask(){
+    if(document.getElementById('devGate')) return;
+    const d=document.createElement('div'); d.id='devGate';
+    d.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:99999;display:flex;align-items:center;justify-content:center;padding:16px';
+    const st='width:100%;box-sizing:border-box;padding:9px;margin-bottom:8px;border:1px solid #ddd;border-radius:6px';
+    d.innerHTML=`<form style="background:#fff;color:#333;padding:18px;border-radius:10px;width:100%;max-width:320px">
+      <b>🔐 Admin verification</b>
+      <input type="email" placeholder="Admin email" required style="${st};margin-top:10px">
+      <input type="password" placeholder="Admin password" required style="${st}">
+      <div style="color:#c62828;font-size:12px;margin-bottom:8px"></div>
+      <button type="submit" style="padding:8px 14px">Unlock</button>
+      <button type="button" style="padding:8px 14px">Cancel</button></form>`;
+    document.body.appendChild(d);
+    const f=d.querySelector('form'), inp=f.querySelectorAll('input'), err=f.querySelector('div');
+    f.querySelector('[type=button]').onclick=()=>d.remove();
+    f.onsubmit=async ev=>{
+      ev.preventDefault(); err.textContent='Checking...';
+      try{
+        // छुट्टै auth instance: अहिलेको login बिग्रँदैन
+        const app=firebase.apps.find(a=>a.name==='devgate')||firebase.initializeApp(firebase.app().options,'devgate');
+        const a=app.auth();
+        await a.setPersistence(firebase.auth.Auth.Persistence.NONE);
+        const c=await a.signInWithEmailAndPassword(inp[0].value.trim(),inp[1].value);
+        const ok=c.user.uid===ADMIN_UID; await a.signOut();
+        if(!ok) throw 0;
+        open=true; sessionStorage.setItem('kf_dev','1'); d.remove();
+        alert('✅ Unlock bhayo. Aba F12 thichnus.');
+      }catch(_){ err.textContent='❌ Email wa password milena'; }
+    };
   }
-
-  // Block right-click
-  function blockContext(e){
-    if(adminConsoleUnlocked) return;
-    e.preventDefault();
-    return false;
-  }
-
-  // Block F12, Ctrl+Shift+I/J/C, Ctrl+U
-  function blockKeys(e){
-    if(adminConsoleUnlocked) return;
-    if(
-      e.key === 'F12' ||
-      (e.ctrlKey && e.shiftKey && ['I','i','J','j','C','c'].includes(e.key)) ||
-      (e.ctrlKey && ['U','u'].includes(e.key))
-    ){
-      e.preventDefault();
-      e.stopPropagation();
-      return false;
-    }
-  }
-
-  document.addEventListener('contextmenu', blockContext, true);
-  document.addEventListener('keydown', blockKeys, true);
-  setInterval(checkDevTools, 1000);
 })();
 </script>
 </head>
@@ -332,7 +310,7 @@ img{max-width:100%}
 </div>
 <div id="mainNav">
   <div id="navRow">
-    <div class="logo" onclick="goHome();window._registerLogoClick&&window._registerLogoClick();" title=""><span id="mainLogo">KHAREL<em>FURNITURE</em></span></div>
+    <div class="logo" onclick="goHome();window._registerLogoClick&&window._registerLogoClick();" title=""><span id="mainLogo">SHUKLA<em>E-SHOPPING</em></span></div>
     <div class="liveClockText" style="font-size:12px;font-weight:700;color:#fff;background:rgba(0,0,0,.15);padding:3px 10px;border-radius:4px;width:100%;order:1;text-align:center"></div>
     <div class="sbar"><input id="searchQ" placeholder="Search sofas, beds, decor..." onkeydown="if(event.key==='Enter')doSearch()"><button onclick="doSearch()">🔍</button></div>
     <div class="navIcons">
@@ -417,7 +395,7 @@ img{max-width:100%}
       <div class="fcol"><h4>Help</h4><p onclick="footerInfo('contact')">Contact Us</p><p onclick="footerInfo('shipping')">Shipping Info</p><p onclick="footerInfo('returns')">Returns Policy</p><p onclick="footerInfo('warranty')">Warranty</p></div>
       <div class="fcol"><h4>About</h4><p onclick="footerInfo('about')">About Us</p><p onclick="footerInfo('careers')">Careers</p><p onclick="footerInfo('privacy')">Privacy Policy</p><p onclick="footerInfo('blog')">Blog</p></div>
     </div>
-    <div class="fbot"><span id="footerCopy">© 2026 Kharel furniture Nepal</span><span style="font-size:20px;display:flex;gap:12px">📱 📘 📸</span></div>
+    <div class="fbot"><span id="footerCopy">© 2026 Shukla E-Shopping Nepal</span><span style="font-size:20px;display:flex;gap:12px">📱 📘 📸</span></div>
   </footer>
 </div>
 
@@ -522,6 +500,7 @@ img{max-width:100%}
     <div class="sidebar" style="background:#16213e;color:#fff">
       <div id="adminSide">
         <div class="smitem on" onclick="aTab('Overview')">📊 Overview</div>
+        <div class="smitem" onclick="aTab('ContactMsgs')">✉️ Messages &amp; Reviews</div>
         <div class="smitem" onclick="aTab('Notifications')">🔔 Notifications <span id="notifBadge" style="display:none;background:#ff6f00;color:#fff;border-radius:10px;padding:0 7px;font-size:11px;font-weight:700;margin-left:4px">0</span></div>
         <div class="smitem" onclick="aTab('Homepage')">🏠 Homepage</div>
         <div class="smitem" onclick="aTab('Products')">📦 Products</div>
@@ -1133,13 +1112,13 @@ function splitPhoneCC(full){
 const AI_PROXY_URL='/ai-proxy.php';
 
 let SETTINGS={
-  storeName:'kharelfurniture Nepal',email:'support@kharelfurniture.com.np',phone:'01-4XXXXXX',
-  logoText1:'KHAREL',logoText2:'FURNITURE',
+  storeName:'Shukla E-Shopping Nepal',email:'support@kharelfurniture.com.np',phone:'01-4XXXXXX',
+  logoText1:'SHUKLA',logoText2:'E-SHOPPING',
   panNumber:'',
   currency:'NPR',currencySymbol:'Rs.',vat:13,freeDelivery:5000,stdDelivery:150,expDelivery:300,returnDays:30,
   heroTitle:'Up to 50% OFF',heroSub:'Home Furniture & Decor',heroBtn1:'Shop Now',heroBtn2:'View Cart',
   deal1:'Sofas from Rs. 8,999',deal2:'Beds up to 40% off',deal3:'Kids 30% off',deal4:'Free delivery on furniture',
-  footerCopy:'© 2026 kharelfurniture Nepal',
+  footerCopy:'© 2026 Shukla E-Shopping Nepal',
   payQR:{eSewa:'',Khalti:'',NepalPay:'',BankQR:''},
   empWhatsApp:'+977 984-1120000',
   logos:[],activeLogo:''
@@ -1505,6 +1484,11 @@ function updateLiveClock(){
 }
 
 function applySettings(){
+  for(const k in SETTINGS){const v=SETTINGS[k];if(typeof v!=='string'||v.includes('@'))continue;
+    if(k==='logoText1'&&/^kharel/i.test(v))SETTINGS[k]='SHUKLA';
+    else if(k==='logoText2'&&/^furniture$/i.test(v))SETTINGS[k]='E-SHOPPING';
+    else SETTINGS[k]=v.replace(/kharel ?furniture(?!\.)/gi,'Shukla E-Shopping');}
+
   const el=byId('footerCopy'); if(el)el.textContent=SETTINGS.footerCopy;
   const hs=byId('heroSub'); if(hs)hs.textContent=SETTINGS.heroSub;
   ['ds1','ds2','ds3','ds4'].forEach((el,i)=>{const e=byId(el);if(e)e.textContent=SETTINGS['deal'+(i+1)];});
@@ -1646,7 +1630,7 @@ function renderProds(){
       <button class="wbtn" id="wb${p.id}" onclick="event.stopPropagation();toggleWish(${p.id})">${wish.has(p.id)?'❤️':'🤍'}</button>
     </div>
     <div class="pbody">
-      <div class="pcat">${p.cat}${p.sellerName&&p.sellerName!=='Kharel Furniture'?` · <span style='color:#1a237e;cursor:pointer;font-size:10px' onclick='event.stopPropagation();setSellerFilter("${p.sellerId}","${p.sellerName}")'>🏪 ${p.sellerName}</span>`:''}</div>
+      <div class="pcat">${p.cat}${p.sellerName&&!/kharel ?furniture|shukla e-shopping/i.test(p.sellerName)?` · <span style='color:#1a237e;cursor:pointer;font-size:10px' onclick='event.stopPropagation();setSellerFilter("${p.sellerId}","${p.sellerName}")'>🏪 ${p.sellerName}</span>`:''}</div>
       <div class="pname" onclick="openDetail(${p.id})">${p.name}</div>
       <div class="pstars">${stars(p.rating)} <span>(${p.reviews})</span></div>
       <div class="pprices"><span class="pprice">${SETTINGS.currencySymbol} ${p.price.toLocaleString()}</span><span class="pold">${SETTINGS.currencySymbol} ${p.old.toLocaleString()}</span></div>
@@ -2487,7 +2471,7 @@ function invoiceHTML(oid){
     <div class="grand"><span>Grand Total</span><span>${SETTINGS.currencySymbol} ${o.total.toLocaleString()}</span></div>
   </div>
   <div class="foot">
-    <img src="https://api.qrserver.com/v1/create-qr-code/?size=90x90&data=${encodeURIComponent(trackUrl)}" width="70" height="70" style="display:block;margin:0 auto 4px">
+    <img src="https://api.qrserver.com/v1/create-qr-code/?size=400x400&margin=16&ecc=M&data=${encodeURIComponent(trackUrl)}" width="170" height="170" style="image-rendering:pixelated;display:block;margin:0 auto 4px">
     <div style="margin-bottom:6px">Scan to track this order</div>
     This is a computer-generated invoice and does not require a signature.<br>Thank you for shopping with ${siteName()}!
   </div>
@@ -3421,7 +3405,7 @@ function saveProd(){
   }
   else{
     const sellerId=loggedSeller?loggedSeller.id:'admin';
-  const sellerName=loggedSeller?loggedSeller.name:'Kharel Furniture';
+  const sellerName=loggedSeller?loggedSeller.name:'Shukla E-Shopping';
   const newProd={id:Date.now()*1000+Math.floor(Math.random()*1000),name,cat,emoji,img,price,old,stock,discount:disc,rating,reviews:0,desc,warranty,video,sellerId,sellerName};
     PRODS.push(newProd);saveProdToFirestore(newProd);toast('✅ Product added!');
   }
@@ -4502,7 +4486,14 @@ function openCompare(){
 
 // ── REVIEWS ──
 let reviewProdId=null,reviewStar=5;
-let productReviews=JSON.parse(localStorage.getItem('kf_reviews')||'{}');
+let productReviews={},_revNew=[],_revOld={};
+const _rv=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function _revMerge(){
+  const m={};
+  [..._revNew].sort((a,b)=>b.ts-a.ts).forEach(r=>(m[r.pid]=m[r.pid]||[]).push(r));
+  Object.entries(_revOld).forEach(([pid,list])=>{m[pid]=(m[pid]||[]).concat(list);});
+  productReviews=m;
+}
 function openReview(pid){
   reviewProdId=pid;reviewStar=5;
   const p=PRODS.find(x=>x.id===pid);
@@ -4520,26 +4511,27 @@ function submitReview(){
   const name=(document.getElementById('reviewName')||{}).value?.trim();
   const text=(document.getElementById('reviewText')||{}).value?.trim();
   if(!name||!text){toast('Fill in name and review!');return;}
-  if(!productReviews[reviewProdId])productReviews[reviewProdId]=[];
-  productReviews[reviewProdId].unshift({name,text,stars:reviewStar,date:new Date().toLocaleDateString()});
-  localStorage.setItem('kf_reviews',JSON.stringify(productReviews));
-  if(typeof db!=='undefined')db.collection('settings').doc('reviews').set({data:JSON.stringify(productReviews)});
-  const p=PRODS.find(x=>x.id===reviewProdId);
-  if(p){const revs=productReviews[reviewProdId];p.rating=Math.round((revs.reduce((s,r)=>s+r.stars,0)/revs.length)*10)/10;p.reviews=(p.reviews||0)+1;}
-  document.getElementById('mReview').style.display='none';
-  toast('Review submitted!');
-  openDetail(reviewProdId);
+  if(name.length>60||text.length>1000){toast('Name 60 / review 1000 characters samma');return;}
+  const u=auth.currentUser;if(!u){toast('Please try again in a moment');return;}
+  const pid=reviewProdId;
+  db.collection('reviews').add({pid:String(pid),name,text,stars:reviewStar,date:new Date().toLocaleDateString(),uid:u.uid,ts:Date.now()})
+    .then(()=>{document.getElementById('mReview').style.display='none';toast('Review submitted!');openDetail(pid);})
+    .catch(e=>{console.error(e);toast('⚠️ Review pathauna sakiyena');});
 }
 function renderReviews(pid){
   const revs=productReviews[pid]||[];
   if(!revs.length)return '<div style="color:#999;font-size:13px;padding:8px 0">No reviews yet. Be the first!</div>';
-  return revs.slice(0,5).map(r=>`<div class="reviewBox"><div class="reviewMeta">${'★'.repeat(r.stars)}${'☆'.repeat(5-r.stars)} · <strong>${r.name}</strong> · ${r.date}</div><div class="reviewText">${r.text}</div></div>`).join('');
+  return revs.slice(0,5).map(r=>{const n=Math.min(5,Math.max(1,parseInt(r.stars)||5));
+    return `<div class="reviewBox"><div class="reviewMeta">${'★'.repeat(n)}${'☆'.repeat(5-n)} · <strong>${_rv(r.name)}</strong> · ${_rv(r.date)}</div><div class="reviewText">${_rv(r.text)}</div></div>`;}).join('');
 }
 function listenReviewsRealtime(){
   if(typeof db==='undefined')return;
+  db.collection('reviews').onSnapshot(sn=>{_revNew=sn.docs.map(d=>({...d.data(),id:d.id}));_revMerge();},e=>console.error(e));
+  // पुराना reviews (पढ्न मात्र)
   db.collection('settings').doc('reviews').onSnapshot(doc=>{
-    if(doc.exists&&doc.data()&&doc.data().data){try{productReviews=JSON.parse(doc.data().data);localStorage.setItem('kf_reviews',JSON.stringify(productReviews));}catch(e){}}
-  });
+    try{_revOld=doc.exists?JSON.parse(doc.data().data):{};}catch(e){_revOld={};}
+    _revMerge();
+  },e=>console.error(e));
 }
 
 // ── TRACK ORDER ──
@@ -4569,7 +4561,6 @@ function doTrackOrder(){
 }
 
 // ── CONTACT ──
-let contactMessages=JSON.parse(localStorage.getItem('kf_contacts')||'[]');
 function openContactPage(){
   const el=document.getElementById('mContact');if(!el)return;
   const ph=document.getElementById('ctPhone');if(ph)ph.textContent=SETTINGS.phone||'N/A';
@@ -4578,16 +4569,14 @@ function openContactPage(){
 function openWhatsApp(){window.open('https://wa.me/977'+((SETTINGS.phone||'9800000000').replace(/\D/g,'')),'_blank');}
 function callUs(){const ph=(SETTINGS.phone||'').replace(/\D/g,'');if(ph)window.location.href='tel:+977'+ph;}
 function submitContact(){
-  const name=(document.getElementById('ctName')||{}).value?.trim();
-  const email=(document.getElementById('ctMail')||{}).value?.trim();
-  const subject=(document.getElementById('ctSubject')||{}).value;
-  const msg=(document.getElementById('ctMsg')||{}).value?.trim();
-  if(!name||!email||!subject||!msg){toast('Fill all fields!');return;}
-  contactMessages.unshift({id:'MSG-'+Date.now(),name,email,subject,message:msg,date:new Date().toLocaleDateString(),read:false});
-  localStorage.setItem('kf_contacts',JSON.stringify(contactMessages));
-  if(typeof db!=='undefined')db.collection('settings').doc('contact_messages').set({data:JSON.stringify(contactMessages)});
-  document.getElementById('mContact').style.display='none';
-  toast('Message sent!');
+  const v=id=>((document.getElementById(id)||{}).value||'').trim();
+  const name=v('ctName'),email=v('ctMail'),subject=v('ctSubject'),message=v('ctMsg');
+  if(!name||!email||!subject||!message){toast('Fill all fields!');return;}
+  if(name.length>60||email.length>120||subject.length>120||message.length>2000){toast('Text धेरै लामो भयो');return;}
+  const u=auth.currentUser;if(!u){toast('Please try again in a moment');return;}
+  db.collection('contactMessages').add({name,email,subject,message,date:new Date().toLocaleDateString(),uid:u.uid,ts:Date.now()})
+    .then(()=>{document.getElementById('mContact').style.display='none';document.getElementById('ctMsg').value='';toast('Message sent!');})
+    .catch(e=>{console.error(e);toast('⚠️ Message pathauna sakiyena');});
 }
 
 // ── INSTALLMENT ──
@@ -5172,7 +5161,7 @@ async function sendAIMessage(){
   try{
     const catList=CATS.filter(c=>c.status==='Active').map(c=>c.name).join(', ');
     const sampleProds=PRODS.filter(p=>!p.approval||p.approval==='Approved').slice(0,15).map(p=>`${p.name} (${SETTINGS.currencySymbol}${p.price}, ${p.cat})`).join('; ');
-    const sys=`You are a helpful AI for "${SETTINGS.storeName||'Kharel Furniture'}" in Nepal. Phone: ${SETTINGS.phone||'N/A'}. Free delivery over Rs.${SETTINGS.freeDelivery||5000}. Returns: ${SETTINGS.returnDays||7} days. Categories: ${catList}. Sample products: ${sampleProds}. If asked to track an order, ask for the Order ID. If asked about a specific product, mention its real price from the list above if it matches. Reply under 80 words. Match language (Nepali/English).`;
+    const sys=`You are a helpful AI for "${SETTINGS.storeName||'Shukla E-Shopping'}" in Nepal. Phone: ${SETTINGS.phone||'N/A'}. Free delivery over Rs.${SETTINGS.freeDelivery||5000}. Returns: ${SETTINGS.returnDays||7} days. Categories: ${catList}. Sample products: ${sampleProds}. If asked to track an order, ask for the Order ID. If asked about a specific product, mention its real price from the list above if it matches. Reply under 80 words. Match language (Nepali/English).`;
     const resp=await fetch(AI_PROXY_URL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({max_tokens:200,system:sys,messages:aiChatHistory.slice(-8)})});
     const data=await resp.json();typingEl.remove();
     const reply=data.content&&data.content[0]?data.content[0].text:getAIFallback(msg);
@@ -5190,7 +5179,7 @@ function getAIFallback(msg){
 function renderSellerList(){
   const el=document.getElementById('sellerList');if(!el)return;
   const active=SELLERS.filter(s=>s.status==='Approved');
-  const all=[{id:'admin',name:'Kharel Furniture',desc:'Official Store Support',phone:SETTINGS.phone||''},...active];
+  const all=[{id:'admin',name:'Shukla E-Shopping',desc:'Official Store Support',phone:SETTINGS.phone||''},...active];
   el.innerHTML=all.map(s=>`<button class="sellerCard" onclick="startSellerChat('${s.id}','${(s.name||'').replace(/'/g,"\\'")}','${(s.phone||'').replace(/'/g,"\\'")}')">
     <div style="display:flex;align-items:center;gap:10px">
       <div style="width:32px;height:32px;border-radius:50%;background:#1a237e;color:#fff;display:flex;align-items:center;justify-content:center;font-size:15px;flex-shrink:0">${s.id==='admin'?'🏪':'👤'}</div>
@@ -5231,7 +5220,7 @@ function sendSellerMsg(){
   setTimeout(()=>getSellerAutoReply(msg,sid),1500);
 }
 async function getSellerAutoReply(customerMsg,sid){
-  const seller=sid==='admin'?{name:'Kharel Support'}:SELLERS.find(s=>s.id===sid);
+  const seller=sid==='admin'?{name:'Shukla Support'}:SELLERS.find(s=>s.id===sid);
   if(!seller)return;
   if(AI_PROXY_URL&&AI_PROXY_URL!=='PASTE_YOUR_CLOUD_FUNCTION_URL_HERE'){
     try{
@@ -5497,7 +5486,7 @@ init();
  ─────────────────────────────────────────────────────────────────────────
 {
   "name": "kharel-ai-proxy",
-  "description": "Secure server-side proxy for the Kharel Furniture AI chat — keeps the Anthropic API key off the browser.",
+  "description": "Secure server-side proxy for the Shukla E-Shopping AI chat — keeps the Anthropic API key off the browser.",
   "engines": { "node": "20" },
   "main": "index.js",
   "dependencies": {
@@ -5819,7 +5808,7 @@ function saveProd(){
     saveProdToFirestore(p);
     toast(asSeller&&p.approval==='Pending'?'✅ Saved — sent to admin for approval':'✅ Product updated!');
   }else{
-    const sellerId=loggedSeller?loggedSeller.id:'admin',sellerName=loggedSeller?loggedSeller.name:'Kharel Furniture';
+    const sellerId=loggedSeller?loggedSeller.id:'admin',sellerName=loggedSeller?loggedSeller.name:'Shukla E-Shopping';
     const np={id:Date.now()*1000+Math.floor(Math.random()*1000),name,cat,emoji,img,price,old,stock,discount:disc,rating,reviews:0,desc,warranty,video,sellerId,sellerName,approval:asSeller?'Pending':'Approved',createdAt:new Date().toISOString()};
     PRODS.push(np);saveProdToFirestore(np);
     toast(asSeller?'✅ Product submitted — waiting for admin approval':'✅ Product added!');
@@ -6931,7 +6920,7 @@ function stockView(o){
   if(!f.to)f.to=localDateStr();
   if(!f.from){const d=new Date();d.setDate(d.getDate()-29);f.from=localDateStr(d);}
   const sellerOpts=o.sid?'':`<select onchange="_SK.seller=this.value;_SK.pid='all';_stockRefresh()" style="padding:7px;border:1px solid #ddd;border-radius:6px">
-    <option value="all">All sellers</option><option value="admin"${f.seller==='admin'?' selected':''}>Kharel Furniture (own)</option>
+    <option value="all">All sellers</option><option value="admin"${f.seller==='admin'?' selected':''}>Shukla E-Shopping (own)</option>
     ${SELLERS.map(s=>`<option value="${s.id}"${f.seller===s.id?' selected':''}>${_esc(s.name)}</option>`).join('')}</select>`;
   const prods=PRODS.filter(p=>o.sid?p.sellerId===o.sid:(f.seller==='all'||p.sellerId===f.seller));
   if(f.pid!=='all'&&!prods.find(p=>String(p.id)===f.pid))f.pid='all';
@@ -7682,6 +7671,106 @@ function payByCard(oid){
   try{navigator.clipboard&&navigator.clipboard.writeText(o.id);}catch(e){}
   window.open(o.payLink,'_blank','noopener');
 }
+</script>
+<script>
+// ══ Shukla E-Shopping fixes ══
+(function(){
+  const $=id=>document.getElementById(id);
+  // Enter key = Login (desktop + Android keyboard)
+  const LOGIN={aEmail:'doAdminLogin',aPass:'doAdminLogin',eEmail:'doEmpLogin',ePass:'doEmpLogin',acEmail:'custLogin',acPass:'custLogin',slEmail:'doSellerLogin',slPass:'doSellerLogin'};
+  document.addEventListener('keydown',e=>{const f=LOGIN[e.target.id];if(f&&e.key==='Enter'&&!e.repeat&&!e.isComposing){e.preventDefault();window[f]();}});
+  document.addEventListener('focusin',e=>{if(LOGIN[e.target.id]){e.target.setAttribute('enterkeyhint','go');e.target.setAttribute('autocapitalize','none');}});
+
+  // Order status: only admin can go back
+  const STEPS=['Pending','Processing','Packed','Shipped','Out for Delivery','Delivered','Cancelled'];
+  const S_STEPS=['Pending','Confirmed','Packed','Delivered'];
+  const admin=()=>!!loggedAdmin||isAdminUser();
+  const back=(list,from,to)=>list.indexOf(to)<list.indexOf(from);
+  const deny=()=>toast('⚠️ Pachadi farkauna Admin le matra milchha');
+  const undo=(o,v)=>o.status==='Cancelled'&&v!=='Cancelled'&&(toast('⚠️ Cancel bhayeko order feri kholna mildaina'),true);
+  const _ep=empProcess;empProcess=function(id){
+    const o=ORDERS.find(x=>x.id===id),el=$('ps_'+id);if(!o||!el)return;
+    if(undo(o,el.value)||(!admin()&&back(STEPS,o.status,el.value))){if(o.status!=='Cancelled')deny();el.value=o.status;return;}
+    _ep(id);};
+  const _cu=confirmOrdUpd;confirmOrdUpd=function(){
+    const o=ORDERS.find(x=>x.id===updOrdId),v=$('ouStatus').value;if(!o)return;
+    if(undo(o,v))return;
+    if(!admin()&&back(STEPS,o.status,v)){deny();return;}
+    _cu();};
+  const _ss=sellerSetStatus;sellerSetStatus=function(id,v){
+    const o=ORDERS.find(x=>x.id===id),s=curSeller();if(!o||!s)return;
+    const cur=(o.sellerStatus||{})[s.id]||'Pending';
+    if(o.status==='Cancelled'||(!(admin()||(SELLER_CTX&&SELLER_CTX.byAdmin))&&back(S_STEPS,cur,v))){deny();renderSellerTab();return;}
+    _ss(id,v);};
+  // grey out earlier steps in the dropdowns
+  new MutationObserver(()=>{if(admin())return;
+    document.querySelectorAll('select[id^="ps_"],select[onchange^="sellerSetStatus"]').forEach(sel=>{
+      const cur=[...sel.options].findIndex(o=>o.defaultSelected);
+      [...sel.options].forEach((o,i)=>{if(i<cur&&!o.disabled)o.disabled=true;});});
+  }).observe(document.body,{childList:true,subtree:true});
+
+  // Cancel: stock return + remove from sales / day-end total
+  const _uo=updateOrderInFirestore;updateOrderInFirestore=function(id,up){
+    _uo(id,up);
+    if(!up||up.status!=='Cancelled')return;
+    const o=ORDERS.find(x=>x.id===id),d=o&&DAYEND[o.date];
+    if(d&&d.status==='Closed'){const l=ORDERS.filter(x=>x.date===o.date&&x.status!=='Cancelled');
+      d.total=l.reduce((a,x)=>a+x.total,0);d.orders=l.length;saveDayEndToFirestore(o.date,d);}
+    setTimeout(()=>reconcileStockRestores(),1500);
+  };
+
+  // Chat
+  const first=$('aiMessages')?$('aiMessages').innerHTML:'';
+  const _rl=renderSellerList;renderSellerList=function(){
+    const a=$('sellerChatArea');
+    if(a&&!$('sellerList'))a.innerHTML='<div style="text-align:center;font-size:13px;font-weight:700;margin-bottom:10px">🏪 Connect with a Seller</div><div id="sellerList"></div>';
+    if($('sellerChatInput'))$('sellerChatInput').style.display='none';
+    currentSellerChat=null;if(_chatUnsub){_chatUnsub();_chatUnsub=null;}
+    _rl();};
+  const _sw=switchChatTab;switchChatTab=function(tab){
+    const c=currentSellerChat;
+    if(tab==='seller'&&c){_sw('ai');['AI','Seller'].forEach(n=>{const on=n==='Seller';$('chatTab'+n).style.display=on?'flex':'none';const b=$('tab'+n);b.style.background=on?'rgba(255,255,255,.2)':'transparent';b.style.color=on?'#fff':'rgba(255,255,255,.7)';b.style.fontWeight=on?'700':'400';});return;}
+    _sw(tab);
+    if($('chatTabHuman'))$('chatTabHuman').style.flexDirection='column';
+  };
+  const _tc=toggleChat;toggleChat=function(){
+    _tc.apply(this,arguments);
+    if($('chatBox').classList.contains('open'))return;
+    $('aiMessages').innerHTML=first;$('aiInput').value='';$('sellerMsgInp').value='';
+    aiChatHistory=[];aiPendingTrackOrder=false;renderSellerList();
+  };
+})();
+</script>
+<script>
+// ═══════════ ADMIN: CONTACT MESSAGES + REVIEW DELETE ═══════════
+(function(){
+  let msgs=[],old=[],unsub=null;
+  function draw(){
+    const el=byId('adminDash');if(!el||curATab!=='ContactMsgs')return;
+    const card=(h,btn)=>`<div class="panel" style="padding:12px;margin-bottom:8px">${h}${btn}</div>`;
+    const del=(c,id)=>`<button class="btn red sm" style="margin-top:6px" onclick="adminDelDoc('${c}','${_rv(id)}')">🗑️ Delete</button>`;
+    const m=[...msgs].sort((a,b)=>b.ts-a.ts).concat(old).map(x=>card(`<b>${_rv(x.subject)}</b><div style="font-size:12px;color:#666">${_rv(x.name)} · ${_rv(x.email)} · ${_rv(x.date)}</div><div>${_rv(x.message)}</div>`,x.ts?del('contactMessages',x.id):'')).join('');
+    const r=[..._revNew].sort((a,b)=>b.ts-a.ts).map(x=>{const p=PRODS.find(y=>String(y.id)===x.pid);
+      return card(`<b>${_rv(x.name)}</b> · ${_rv(x.stars)}★ · ${_rv(p?p.name:x.pid)}<div>${_rv(x.text)}</div>`,del('reviews',x.id));}).join('');
+    el.innerHTML=`<div class="dtitle">✉️ Contact messages</div>${m||'No messages.'}<div class="dtitle" style="margin-top:18px">⭐ Reviews</div>${r||'No reviews.'}`;
+  }
+  function start(){
+    if(unsub||!isAdminUser())return;
+    unsub=db.collection('contactMessages').onSnapshot(sn=>{msgs=sn.docs.map(d=>({...d.data(),id:d.id}));draw();},
+      e=>{console.error(e);unsub=null;msgs=[];});
+    db.collection('settings').doc('contact_messages').get().then(d=>{old=d.exists?JSON.parse(d.data().data).map(x=>({...x,ts:0})):[];draw();}).catch(()=>{});
+  }
+  window.adminDelDoc=(col,id)=>{
+    if(!confirm('Delete garne?'))return;
+    db.collection(col).doc(id).delete().then(()=>{toast('🗑️ Deleted');setTimeout(draw,300);}).catch(()=>toast('⚠️ Delete bhayena'));
+  };
+  const prev=renderAdmin;
+  renderAdmin=function(tab){
+    if(tab==='ContactMsgs'){start();draw();return;}
+    prev(tab);
+  };
+  localStorage.removeItem('kf_contacts');
+})();
 </script>
 </body>
 </html>
