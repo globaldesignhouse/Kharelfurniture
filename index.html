@@ -439,7 +439,7 @@ img{max-width:100%}
     <div id="confCardPay"></div>
     <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap">
       <button onclick="goHome()" class="btn red" style="padding:11px 30px;font-size:14px">Continue Shopping</button>
-      <button onclick="downloadInvoicePDF(lastOrderId)" class="btn blue" style="padding:11px 30px;font-size:14px">📥 Download Invoice PDF</button>
+      <button onclick="viewInvoice(lastOrderId)" class="btn blue" style="padding:11px 30px;font-size:14px">🧾 View Invoice</button>
       <button onclick="openInvoice(lastOrderId)" class="btn gray" style="padding:11px 30px;font-size:14px">🖨️ Print Invoice</button>
       <button onclick="shareInvoiceWhatsApp(lastOrderId)" class="btn green" style="padding:11px 30px;font-size:14px">📱 Share via WhatsApp</button>
       <button onclick="shareInvoiceEmail(lastOrderId)" class="btn" style="padding:11px 30px;font-size:14px;background:#0066cc;color:#fff">📧 Email Invoice</button>
@@ -8655,7 +8655,7 @@ renderProds();
         <div><b>Delivery:</b> ${_esc(o.delivery||'')} — ${_esc(o.address)}</div>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
-        ${btn('blue','downloadInvoicePDF','🧾 Invoice')}
+        ${btn('blue','viewInvoice','🧾 View Invoice')}
         ${o.installments?btn('gray','viewInstallments','📅 EMI'):''}
         ${o.payLink&&/Awaiting/.test(o.payStatus||'')&&!cancelled?btn('blue','payByCard','💳 Pay Now'):''}
         ${['Pending','Processing'].includes(o.status)&&!o.cancelReq?btn('red','custCancelOrder','🚫 Cancel'):''}
@@ -8699,6 +8699,67 @@ renderProds();
     if(si&&!si.classList.contains('hidden'))renderAcct();else draw();
   };
 })();
+</script>
+<script>
+// ═══════════ INVOICE: pehle VIEW, phir PDF DOWNLOAD ═══════════
+// order ke time wale print invoice jaisa look (Letter page, safed table header)
+function paperInvoiceHTML(oid){
+  const html=invoiceHTML(oid);
+  return html&&html.replace('</style>','body{width:816px;max-width:816px;margin:0;padding:48px;box-sizing:border-box;background:#fff}th{background:#fff;color:#aaa}</style>');
+}
+function viewInvoice(oid){
+  const html=paperInvoiceHTML(oid);
+  if(!html){toast('⚠️ Order not found');return;}
+  closeInvoiceView();
+  const box=document.createElement('div');box.id='invView';
+  box.style.cssText='position:fixed;inset:0;z-index:100000;background:rgba(0,0,0,.75);display:flex;flex-direction:column';
+  box.innerHTML='<div style="display:flex;gap:8px;justify-content:flex-end;padding:10px;background:#1a1a2e">'+
+    '<button class="btn blue" id="invDown" style="padding:9px 16px">📥 Download PDF</button>'+
+    '<button class="btn gray" id="invClose" style="padding:9px 16px">✕ Close</button></div>'+
+    '<div id="invScroll" style="flex:1;overflow:auto;padding:8px"><div id="invFit" style="margin:0 auto;overflow:hidden;background:#fff">'+
+    '<iframe title="Invoice" style="width:816px;border:0;transform-origin:0 0;display:block"></iframe></div></div>';
+  document.body.appendChild(box);
+  const fr=box.querySelector('iframe'),fit=box.querySelector('#invFit');
+  const resize=()=>{
+    const d=fr.contentDocument;if(!d||!d.body)return;
+    const s=Math.min(1,(box.querySelector('#invScroll').clientWidth-16)/816);
+    fr.style.height='0px';const ht=Math.max(1056,d.body.scrollHeight);
+    fr.style.height=ht+'px';fr.style.transform='scale('+s+')';
+    fit.style.width=(816*s)+'px';fit.style.height=(ht*s)+'px';
+  };
+  fr.onload=resize;fr.srcdoc=html;
+  window._invResize=resize;window.addEventListener('resize',resize);
+  box.querySelector('#invClose').onclick=closeInvoiceView;
+  box.querySelector('#invDown').onclick=()=>downloadInvoicePDF(oid);
+}
+function closeInvoiceView(){
+  const b=byId('invView');if(b)b.remove();
+  if(window._invResize)window.removeEventListener('resize',window._invResize);
+}
+// PDF bilkul view jaisa: styles + logo + QR code ke saath
+invoicePDFBlob=async function(oid){
+  const html=paperInvoiceHTML(oid);
+  if(!html||typeof html2pdf==='undefined')throw new Error('PDF engine unavailable');
+  const doc=new DOMParser().parseFromString(html,'text/html');
+  // invoice ka CSS sirf invoice box par lage, poori website par nahi
+  const css=doc.querySelector('style').textContent
+    .replace(/@media print\{body\{[^}]*\}\}/,'')
+    .replace(/(^|\})\s*([^{}]+)\{/g,(m,end,sel)=>end+sel.split(',').map(x=>x.trim()==='body'?'#invPdf':'#invPdf '+x.trim()).join(',')+'{');
+  const el=document.createElement('div');el.id='invPdf';
+  el.innerHTML='<style>'+css+'#invPdf{width:816px;margin:0;box-sizing:border-box;background:#fff}#invPdf tr,#invPdf .totbox,#invPdf .foot{page-break-inside:avoid}</style>'+doc.body.innerHTML;
+  // images (QR code, logo) ko PDF banane se pehle load karo
+  await Promise.all([...el.querySelectorAll('img')].map(async img=>{
+    if(img.src.startsWith('data:'))return;
+    try{
+      const r=await fetch(img.src);if(!r.ok)throw new Error(r.status);
+      const b=await r.blob();
+      img.src=await new Promise((ok,no)=>{const f=new FileReader();f.onload=()=>ok(f.result);f.onerror=no;f.readAsDataURL(b);});
+    }catch(e){console.warn('Invoice image load failed',e);toast('⚠️ QR/logo load nahi hua — internet check karein');}
+  }));
+  return html2pdf().set({margin:0,filename:'Invoice-'+oid+'.pdf',image:{type:'jpeg',quality:0.98},
+    html2canvas:{scale:2,useCORS:true,scrollX:0,scrollY:0},jsPDF:{unit:'pt',format:'letter'},pagebreak:{mode:['css','legacy']}})
+    .from(el).outputPdf('blob');
+};
 </script>
 </body>
 </html>
