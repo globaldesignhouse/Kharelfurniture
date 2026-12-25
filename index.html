@@ -2165,10 +2165,7 @@ function renderAcct(){
           </div>
         </div>
       </div>
-           ${(loggedCust?ORDERS.filter(o=>o.email===loggedCust.email||o.customer===loggedCust.name):ORDERS).slice(0,5).map(o=>{
-          const c={Delivered:'#2e7d32',Processing:'#e65100',Shipped:'#0d47a1',Pending:'#795548',Cancelled:'#c62828'};
-          return `      </div>`;}).join('')}
-      </div>
+      <div id="myOrders"></div>
     </div>`;
   if(loggedCust){
     byId('acctSignIn').classList.add('hidden');byId('acctRegister').classList.add('hidden');
@@ -8615,6 +8612,92 @@ renderProds();
   });
   img.addEventListener('pointercancel',e=>pts.delete(e.pointerId));
   document.addEventListener('keydown',e=>{if(e.key==='Escape')closeZoom();});
+})();
+</script>
+<script>
+// ═══════════ CUSTOMER DASHBOARD: MY ORDERS (live) ═══════════
+(function(){
+  const STEPS=['Pending','Processing','Packed','Shipped','Out for Delivery','Delivered'];
+  const ICONS=['🕐','⚙️','📦','🚚','🛵','✅'];
+  const seen={};           // orderId -> last snapshot, to announce changes
+  let seenUid='';
+
+  const mine=()=>{
+    const u=auth.currentUser;if(!u||!loggedCust)return [];
+    const num=o=>+String(o.id).replace(/\D/g,'')||0;
+    return ORDERS.filter(o=>o.uid===u.uid)
+      .sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))||num(b)-num(a));
+  };
+  const money=n=>SETTINGS.currencySymbol+' '+(+n||0).toLocaleString();
+
+  function card(o){
+    const cancelled=o.status==='Cancelled',cur=STEPS.indexOf(o.status);
+    const items=(o.items||[]).map(it=>{
+      const p=PRODS.find(x=>x.id==it.pid);
+      const st=p&&p.sellerId&&(o.sellerStatus||{})[p.sellerId];
+      return `<div style="display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-bottom:1px dashed #eee">
+        <span>${p?_esc((p.emoji||'📦')+' '+p.name):'📦 Item'} × ${+it.qty||0}${st?` <span style="color:#1a237e;font-size:11px">(Seller: ${_esc(st)})</span>`:''}</span>
+        <span style="white-space:nowrap">${p?money(p.price*it.qty):''}</span></div>`;}).join('');
+    const track=cancelled
+      ?`<div style="background:#fdecea;color:#c62828;border-radius:8px;padding:10px;margin:10px 0;font-weight:700">🚫 Order Cancelled${o.cancelReason?' — '+_esc(o.cancelReason):''}</div>`
+      :`<div class="trackSteps">${STEPS.map((s,i)=>`<div class="tStep"><div class="tDot ${i<cur?'done':i===cur?'active':''}">${ICONS[i]}</div><div class="tLabel ${i<cur?'done':i===cur?'active':''}">${s}</div></div>`).join('')}</div>`;
+    const btn=(cls,fn,label)=>`<button class="btn ${cls} sm" onclick="${fn}('${_esc(o.id)}')">${label}</button>`;
+    return `<div style="border:1px solid #eee;border-radius:10px;padding:12px;margin-bottom:12px;font-size:13px">
+      <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px">
+        <strong>${_esc(o.id)}</strong><span style="color:#666">${_esc(o.date)}</span></div>
+      <div style="margin-top:4px;font-weight:700;color:${cancelled?'#c62828':o.status==='Delivered'?'#2e7d32':'#e65100'}">Status: ${_esc(o.status)}</div>
+      ${track}
+      ${o.cancelReq?'<div style="color:#e65100;margin-bottom:6px">⚠️ Cancel request pending</div>':''}
+      ${items}
+      <div style="margin-top:8px;line-height:1.7">
+        <div><b>Total:</b> ${money(o.total)}${o.amtEdited?` <span style="color:#e65100;font-size:11px">(updated, pehle ${money(o.origTotal)})</span>`:''}</div>
+        <div><b>Payment:</b> ${_esc(o.pay)} · <b>${_esc(o.payStatus||'Pending')}</b></div>
+        <div><b>Delivery:</b> ${_esc(o.delivery||'')} — ${_esc(o.address)}</div>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+        ${btn('blue','downloadInvoicePDF','🧾 Invoice')}
+        ${o.installments?btn('gray','viewInstallments','📅 EMI'):''}
+        ${o.payLink&&/Awaiting/.test(o.payStatus||'')&&!cancelled?btn('blue','payByCard','💳 Pay Now'):''}
+        ${['Pending','Processing'].includes(o.status)&&!o.cancelReq?btn('red','custCancelOrder','🚫 Cancel'):''}
+      </div></div>`;
+  }
+
+  function draw(){
+    const el=byId('myOrders');if(!el)return;
+    if(!loggedCust){el.innerHTML='';return;}
+    const list=mine();
+    el.innerHTML=`<div class="panel" style="padding:16px;margin-top:14px">
+      <div style="font-weight:700;font-size:15px;margin-bottom:10px">📦 My Orders (${list.length})</div>
+      ${list.length?list.map(card).join(''):'<div style="color:#999;text-align:center;padding:16px">Abhi koi order nahi hai.</div>'}</div>`;
+  }
+
+  function announce(){
+    const uid=(auth.currentUser||{}).uid||'';
+    if(uid!==seenUid){Object.keys(seen).forEach(k=>delete seen[k]);seenUid=uid;}
+    mine().forEach(o=>{
+      const now={s:o.status,p:o.payStatus,t:o.total,ss:JSON.stringify(o.sellerStatus||{})},old=seen[o.id];
+      if(old){
+        if(old.s!==now.s)toast('📦 Order '+o.id+': '+now.s);
+        else if(old.p!==now.p)toast('💰 Order '+o.id+' payment: '+now.p);
+        else if(old.t!==now.t||old.ss!==now.ss)toast('🔔 Order '+o.id+' updated');
+      }
+      seen[o.id]=now;
+    });
+  }
+
+  const _ra=renderAcct;
+  renderAcct=function(){_ra.apply(this,arguments);draw();};
+
+  const _rv0=refreshOrdersView;
+  refreshOrdersView=function(){
+    _rv0.apply(this,arguments);
+    if(!loggedCust||loggedAdmin||loggedEmp||loggedSeller)return;
+    announce();
+    const pg=byId('pg-account');if(!pg||!pg.classList.contains('on'))return;
+    // page reload ke baad login restore hua ho to poora account page dobara banao
+    const si=byId('acctSignIn');
+    if(si&&!si.classList.contains('hidden'))renderAcct();else draw();
+  };
 })();
 </script>
 </body>
