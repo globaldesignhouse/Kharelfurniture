@@ -4576,6 +4576,7 @@ function ratingHTML(p,word){
 async function reviewEligibility(pid){
   const u=auth.currentUser;
   if(!u)return{ok:false,msg:'Please try again in a moment'};
+  if(isAdminUser())return{ok:false,msg:'Admin account cannot write reviews'};
   if((productReviews[pid]||[]).some(r=>r.uid===u.uid))return{ok:false,msg:'You have already reviewed this product'};
   // seller and seller's staff can't review their own shop's product
   const own=(PRODS.find(x=>x.id==pid)||{}).sellerId;
@@ -8060,7 +8061,8 @@ function payByCard(oid){
     const del=(c,id)=>`<button class="btn red sm" style="margin-top:6px" onclick="adminDelDoc('${c}','${_rv(id)}')">🗑️ Delete</button>`;
     const m=[...msgs].sort((a,b)=>b.ts-a.ts).concat(old).map(x=>card(`<b>${_rv(x.subject)}</b><div style="font-size:12px;color:#666">${_rv(x.name)} · ${_rv(x.email)} · ${_rv(x.date)}</div><div>${_rv(x.message)}</div>`,x.ts?del('contactMessages',x.id):'')).join('');
     const r=[..._revNew].sort((a,b)=>b.ts-a.ts).map(x=>{const p=PRODS.find(y=>String(y.id)===x.pid);
-      return card(`<b>${_rv(x.name)}</b> · ${_rv(x.stars)}★ · ${_rv(p?p.name:x.pid)}<div>${_rv(x.text)}</div>`,del('reviews',x.id));}).join('');
+      const from=x.oid?'🛒 Buyer · order '+x.oid:x.id===x.uid+'_'+x.pid?'👤 Customer / seller account':'⚠️ Old system (before the new rules)';
+      return card(`<b>${_rv(x.name)}</b> · ${_rv(x.stars)}★ · ${_rv(p?p.name:x.pid)}<div style="font-size:11px;color:#666">${_rv(from)}</div><div>${_rv(x.text)}</div>`,del('reviews',x.id));}).join('');
     const o=Object.entries(_revOld).flatMap(([pid,l])=>l.map((x,i)=>{const p=PRODS.find(y=>String(y.id)===pid);
       return card(`<b>${_rv(x.name)}</b> · ${_rv(x.stars)}★ · ${_rv(p?p.name:pid)} · old<div>${_rv(x.text)}</div>`,`<button class="btn red sm" style="margin-top:6px" data-pid="${_rv(pid)}" onclick="adminDelOldReview(this.dataset.pid,${i})">🗑️ Delete</button>`);})).join('');
     el.innerHTML=`<div class="dtitle">🚩 Review removal requests</div>${requests()||'No pending requests.'}<div class="dtitle" style="margin-top:18px">⭐ Reviews</div>${(r+o)||'No reviews.'}<div class="dtitle" style="margin-top:18px">✉️ Contact messages</div>${m||'No messages.'}`;
