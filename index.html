@@ -743,6 +743,22 @@ img{max-width:100%}
     </div>
     <div id="pickNote" style="display:none;background:#e8f5e9;border:1px solid #a5d6a7;border-radius:8px;padding:10px;margin-bottom:10px;font-size:12px;color:#2e7d32">🏬 Pick up your order from the seller's store. No delivery charge. <strong>Pay Later</strong> is available for store pickup.</div>
     <div id="coTotal" style="background:#f9f9f9;border-radius:6px;padding:10px;margin-bottom:12px;font-size:13px"></div>
+    <div id="codAcct" style="display:none;background:#fff8f0;border:1px solid #ffe0b2;border-radius:8px;padding:12px;margin-bottom:10px">
+      <div style="font-size:13px;font-weight:700;color:#c62828;margin-bottom:4px">Verification required for Cash on Delivery</div>
+      <div style="font-size:12px;color:#555;line-height:1.5;margin-bottom:8px">We email you a verification link. Open it, come back here and press Place Order again.</div>
+      <div id="codPassWrap">
+        <input id="coPass" type="password" autocomplete="off" aria-label="Account password" placeholder="Account password (min 6 characters)" style="width:100%;padding:9px 10px;border:1px solid #ddd;border-radius:6px;font-size:13px">
+      </div>
+      <div id="codOtpWrap" style="display:none;margin-top:8px">
+        <button type="button" class="btn red" onclick="codSendOtp()">Send OTP to my phone</button>
+        <div style="display:flex;gap:6px;margin-top:8px">
+          <input id="coOtp" inputmode="numeric" maxlength="6" aria-label="OTP code" placeholder="6-digit OTP" style="flex:1;padding:9px 10px;border:1px solid #ddd;border-radius:6px;font-size:13px">
+          <button type="button" class="btn red" onclick="codConfirmOtp()">Verify OTP</button>
+        </div>
+        <div id="codOtpMsg" role="status" style="font-size:12px;margin-top:6px;color:#555"></div>
+        <div id="codCaptcha"></div>
+      </div>
+    </div>
     <div id="coErr" class="merr hidden"></div>
     <button class="mbtn red" onclick="placeOrder()" style="font-size:15px;padding:13px">✅ Place Order</button>
   </div>
@@ -1984,7 +2000,7 @@ async function placeOrder(){
     addr=mm+', Ward '+ww+', '+dd+(gv('coAddr')?' — '+gv('coAddr'):'');
   }
   const name=gv('coName'),email=gv('coEmail'),phoneNum=gv('coPhone'),cc=gv('coCC')||'+977';
-  const phone=phoneNum?`${cc} ${phoneNum}`.trim():'';
+  const phone=phoneNum?`${cc} ${cc==='+977'?phoneNum.replace(/[\s-]/g,''):phoneNum}`.trim():'';
   const errEl=byId('coErr');
   errEl.classList.add('hidden');
   if(!name){se('coErr','Full name required');errEl.classList.remove('hidden');return;}
@@ -1992,6 +2008,10 @@ async function placeOrder(){
   if(email&&!email.includes('@')){se('coErr','Please enter a valid email');errEl.classList.remove('hidden');return;}
 
   const pay=byId('coPay')?.value||'Cash on Delivery';
+  if(pay==='Cash on Delivery'){
+    const bad=codCheck(email,cc,phoneNum);
+    if(bad){se('coErr',bad);return;}
+  }
   if(pay==='PayLater'&&!pickup){se('coErr','⏰ Pay Later is available for Store Pickup only');errEl.classList.remove('hidden');return;}
 
   // Split payment validation
@@ -2025,6 +2045,10 @@ async function placeOrder(){
   }
 
   if(window._plc)return;window._plc=1;
+  if(pay==='Cash on Delivery'){
+    try{if(!codStaff()){await codAccount(name,email,phone,pickup?'':addr);await codVerify(email,phone);}}
+    catch(e){window._plc=0;se('coErr',codAuthMsg(e));return;}
+  }
   const oid=await nextInvoiceNo(ent);
   window._plc=0;
   ent.forEach(([pid,qty])=>{const p=PRODS.find(x=>x.id==pid);if(p)p.stock=Math.max(0,p.stock-qty);});
@@ -6687,6 +6711,89 @@ function setDelivery(m){
 }
 const _oc0=openCheckout;
 openCheckout=function(){_oc0.apply(this,arguments);const t=byId('coTotal');if(t)t.removeAttribute('data-o');locInit();setDelivery('Home Delivery');};
+
+// ═══════════ COD: account + valid Nepali mobile + email ═══════════
+function codHasAccount(){const u=auth.currentUser;return !!(u&&!u.isAnonymous);}
+function codCheck(email,cc,num){
+  if(cc!=='+977'||!/^9[678]\d{8}$/.test(num.replace(/[\s-]/g,'')))return 'Cash on Delivery needs a valid Nepali mobile number: +977 and 10 digits starting with 96, 97 or 98';
+  if(!/^[^\s@<>]+@[^\s@<>]+\.[A-Za-z]{2,}$/.test(email))return 'Cash on Delivery needs a valid email address';
+  if(!codStaff()&&!codHasAccount()&&byId('coPass').value.length<6)return 'Enter a password of at least 6 characters for your account';
+  return '';
+}
+async function codAccount(name,email,phone,address){
+  if(!codHasAccount()){
+    const mail=email.toLowerCase(),pass=byId('coPass').value,u=auth.currentUser;
+    try{
+      if(u)await u.linkWithCredential(firebase.auth.EmailAuthProvider.credential(mail,pass));
+      else await auth.createUserWithEmailAndPassword(mail,pass);
+    }catch(e){
+      if(e.code!=='auth/email-already-in-use')throw e;
+      await auth.signInWithEmailAndPassword(mail,pass);
+    }
+    await auth.currentUser.getIdToken(true);
+    const ref=db.collection('customers').doc(auth.currentUser.uid),d=await ref.get();
+    const c=d.exists?d.data():{id:auth.currentUser.uid,name,email:mail,phone,address,orders:0,spent:0,joined:new Date().toLocaleDateString()};
+    if(!d.exists)await ref.set(c);
+    loggedCust=c;CUSTS=[c];listenOrdersRealtime();
+    byId('coPass').value='';codAcctUI();
+  }
+}
+function codAuthMsg(e){
+  if(e.cod)return e.message;
+  if(e.code==='auth/wrong-password'||e.code==='auth/invalid-credential'||e.code==='auth/invalid-login-credentials')return 'This email already has an account. Enter its correct password.';
+  return 'Could not set up your account: '+(e.message||e.code);
+}
+function codAcctUI(){
+  byId('codAcct').style.display=(byId('coPay').value==='Cash on Delivery'&&!codStaff())?'block':'none';
+  byId('codPassWrap').style.display=codHasAccount()?'none':'block';
+  byId('codOtpWrap').style.display=COD_OTP?'block':'none';
+}
+// SMS OTP: Firebase Blaze plan + Phone sign-in on garepachi true garnu (firestore.rules ko otpOn() pani)
+const COD_OTP=false;
+let _codOtp=null,_codCaptcha=null,_codMailAt=0;
+function codStaff(){return isAdminUser()||!!loggedEmp;}
+function codStop(msg){const e=new Error(msg);e.cod=true;return e;}
+async function codVerify(email,phone){
+  const u=auth.currentUser;
+  await u.reload();
+  if((u.email||'').toLowerCase()!==email.toLowerCase())throw codStop('Use your account email for Cash on Delivery: '+(u.email||''));
+  if(!u.emailVerified){
+    if(Date.now()-_codMailAt>60000){await u.sendEmailVerification();_codMailAt=Date.now();}
+    throw codStop('Verification link sent to '+u.email+'. Open it (check spam too), then press Place Order again.');
+  }
+  if(COD_OTP&&u.phoneNumber!==phone.replace(' ',''))throw codStop('Please verify your phone number with OTP first');
+  await u.getIdToken(true);
+}
+function codOtpSay(t){byId('codOtpMsg').textContent=t;}
+async function codSendOtp(){
+  const name=gv('coName'),email=gv('coEmail'),cc=gv('coCC'),num=gv('coPhone').replace(/[\s-]/g,'');
+  const bad=!name?'Full name required':codCheck(email,cc,num);
+  if(bad){codOtpSay(bad);return;}
+  try{
+    await codAccount(name,email,cc+' '+num,'');
+    const u=auth.currentUser,full=cc+num;
+    if(u.phoneNumber===full){codOtpSay('✅ This number is already verified');return;}
+    if(_codCaptcha)_codCaptcha.clear();
+    byId('codCaptcha').innerHTML='<div></div>';
+    _codCaptcha=new firebase.auth.RecaptchaVerifier(byId('codCaptcha').firstChild,{size:'invisible'});
+    _codOtp=await new firebase.auth.PhoneAuthProvider().verifyPhoneNumber(full,_codCaptcha);
+    codOtpSay('OTP sent to '+full);
+  }catch(e){codOtpSay(codAuthMsg(e));}
+}
+async function codConfirmOtp(){
+  if(!_codOtp){codOtpSay('Send the OTP first');return;}
+  try{
+    const u=auth.currentUser,cred=firebase.auth.PhoneAuthProvider.credential(_codOtp,gv('coOtp'));
+    if(u.phoneNumber)await u.updatePhoneNumber(cred);else await u.linkWithCredential(cred);
+    await u.getIdToken(true);
+    _codOtp=null;codOtpSay('✅ Phone number verified');
+  }catch(e){
+    codOtpSay(e.code==='auth/invalid-verification-code'?'Wrong OTP, please try again'
+      :e.code==='auth/credential-already-in-use'?'This number is already linked to another account':'Could not verify: '+(e.message||e.code));
+  }
+}
+const _spmCod=selectPayMethod;
+selectPayMethod=function(){_spmCod.apply(this,arguments);codAcctUI();};
 
 // Store name -> invoice prefix: Shukla Gandaki => SG (first letter of first + last word; one-word names use first + last letter)
 function storePrefix(name){
