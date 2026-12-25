@@ -23,6 +23,34 @@
   };
   firebase.initializeApp(firebaseConfig);
   const db = firebase.firestore();
+  // SECURITY: user ke likhe text me HTML/script na chale (database se padhte hi saaf)
+  (function(){
+    const RISKY=['orders','orderTrack','customers','contactMessages','sellers','sellerStaff','resetRequests','reviewReports','seller_chats','threads','messages','stockLogs','products','payouts','couponUses','reviews'];
+    const MAP={'<':'‹','>':'›','"':'”',"'":'’','`':'‘','\\':'＼'};
+    const text=s=>/^data:image\/[\w.+-]+;base64,[A-Za-z0-9+\/=]*$/.test(s)?s
+      :s.replace(/[<>"'`\\]/g,c=>MAP[c]).replace(/&(?=#|\w+;)/g,'＆');
+    const clean=(v,k)=>{
+      if(typeof v==='string'){
+        if(k==='payLink'&&v&&!/^https:\/\//i.test(v))return '';
+        // JSON text ko mat bigado
+        if(/^\s*[\[{]/.test(v)){try{return JSON.stringify(clean(JSON.parse(v)));}catch(e){}}
+        return text(v);
+      }
+      if(Array.isArray(v))return v.map(x=>clean(x));
+      if(v&&Object.getPrototypeOf(v)&&Object.getPrototypeOf(Object.getPrototypeOf(v))===null){
+        const o={};Object.keys(v).forEach(key=>{o[text(key)]=clean(v[key],key);});return o;
+      }
+      return v;
+    };
+    // listener wale docs ka data() alag hota hai, isliye dono par lagao
+    ['DocumentSnapshot','QueryDocumentSnapshot'].forEach(n=>{
+      const P=firebase.firestore[n].prototype,read=P.data;
+      P.data=function(opt){
+        const d=read.call(this,opt);
+        return d&&RISKY.includes(this.ref.parent.id)?clean(d):d;
+      };
+    });
+  })();
   const auth = firebase.auth();
 </script>
 <style>
@@ -940,7 +968,7 @@ img{max-width:100%}
     <h3>📋 Update Order</h3>
     <div id="ouInfo" style="background:#f0f4ff;border-radius:6px;padding:12px;margin-bottom:14px;font-size:13px;line-height:1.7"></div>
     <div class="mfield"><label>New Status</label>
-      <select id="ouStatus"><option>Pending</option><option>Processing</option><option>Packed</option><option>Shipped</option><option>Out for Delivery</option><option>Delivered</option><option>Cancelled</option></select>
+      <select id="ouStatus"><option>Pending</option><option>Processing</option><option>Packed</option><option>Shipping</option><option>Out for Delivery</option><option>Delivered</option><option>Cancelled</option><option>Returned</option></select>
     </div>
     <div class="mfield"><label>Payment Status</label>
       <select id="ouPayStatus"><option>Pending</option><option>Advance Paid</option><option>Partially Paid</option><option>Paid in Full</option><option>Refunded</option></select>
@@ -1168,6 +1196,25 @@ let PRODS=[
 ];
 
 let ORDERS=[];
+const ORDER_STEPS=['Pending','Processing','Packed','Shipping','Out for Delivery','Delivered'];
+function isVoid(s){return s==='Cancelled'||s==='Returned';}
+// purane data ke naam naye naam me dikhao
+function fixStatus(o){
+  // customer ka likha reason HTML/script ki tarah na chale
+  ['cancelReq','cancelReason'].forEach(k=>{if(typeof o[k]==='string')o[k]=o[k].replace(/[<>]/g,'');});
+  if(o.status==='Shipped')o.status='Shipping';
+  const ss=o.sellerStatus||{};
+  Object.keys(ss).forEach(k=>{if(ss[k]==='Confirmed')ss[k]='Processing';if(ss[k]==='Shipped')ss[k]='Shipping';});
+  return o;
+}
+// seller ke order me jo status aage hai wahi current mana jayega
+function sellerCur(o,sid){
+  const own=(o.items||[]).length&&o.items.every(i=>{const p=PRODS.find(x=>x.id==i.pid);return p&&p.sellerId===sid;});
+  const s=(o.sellerStatus||{})[sid]||'Pending';
+  if(!own)return s;
+  if(isVoid(o.status))return o.status;
+  return ORDER_STEPS.indexOf(o.status)>ORDER_STEPS.indexOf(s)?o.status:s;
+}
 
 // ═══════════ FIRESTORE REAL-TIME SYNC (ORDERS) ═══════════
 // Naya order Firestore me save karta hai (checkout ke baad)
@@ -1198,7 +1245,7 @@ function listenOrdersRealtime(){
   const q=ordersQuery();if(!q)return;
   window._ordUnsub=q.onSnapshot(snapshot=>{
     snapshot.docChanges().forEach(change=>{
-      const data=change.doc.data();
+      const data=fixStatus(change.doc.data());
       const idx=ORDERS.findIndex(o=>o.id===change.doc.id);
       if(change.type==='removed'){
         if(idx>-1)ORDERS.splice(idx,1);
@@ -2306,7 +2353,7 @@ function ensureDayEnd(dateStr){
     if(t<todayStr()){
       // Ye past date pehle kabhi touch nahi hui thi — isliye ye already
       // (System Auto 12:00 AM) se closed maani jayegi, "Open" nahi
-      const ords=ORDERS.filter(o=>o.date===t&&o.status!=='Cancelled');
+      const ords=ORDERS.filter(o=>o.date===t&&!isVoid(o.status));
       DAYEND[t]={status:'Closed',closedAt:null,closedBy:'System (Auto 12:00 AM)',
         total:ords.reduce((a,o)=>a+o.total,0),orders:ords.length,manualOverride:false};
     }else{
@@ -2328,7 +2375,7 @@ function checkAutoDayEnd(){
 }
 function doDayEnd(){
   const t=todayStr();const d=ensureDayEnd();
-  const ords=ORDERS.filter(o=>o.date===t&&o.status!=='Cancelled');
+  const ords=ORDERS.filter(o=>o.date===t&&!isVoid(o.status));
   d.status='Closed';d.closedAt=new Date().toISOString();d.closedBy=loggedEmp?loggedEmp.name:(loggedAdmin?ADMIN.name:'Employee');
   d.total=ords.reduce((a,o)=>a+o.total,0);d.orders=ords.length;d.manualOverride=false;
   saveDayEndToFirestore(t,d);
@@ -2353,7 +2400,7 @@ function toggleDayEndStatus(dateStr,ctx){
   openPwGate('Confirm the admin password to change End-of-Day status for '+dateStr+':',function(){
     const d=ensureDayEnd(dateStr);
     if(d.status==='Open'){
-      const ords=ORDERS.filter(o=>o.date===dateStr&&o.status!=='Cancelled');
+      const ords=ORDERS.filter(o=>o.date===dateStr&&!isVoid(o.status));
       d.status='Closed';d.closedAt=new Date().toISOString();
       d.closedBy=(loggedAdmin?ADMIN.name:loggedEmp?loggedEmp.name:'Admin')+' (manual)';
       d.total=ords.reduce((a,o)=>a+o.total,0);d.orders=ords.length;d.manualOverride=false;
@@ -2633,7 +2680,7 @@ function checkTrackHash(){
 
 
 // ═══════════ ADMIN TABS ═══════════
-const SC={Delivered:'#2e7d32',Processing:'#e65100',Shipped:'#0d47a1',Pending:'#795548',Cancelled:'#c62828',Packed:'#6a1b9a','Out for Delivery':'#0288d1'};
+const SC={Delivered:'#2e7d32',Processing:'#e65100',Shipping:'#0d47a1',Returned:'#6d4c41',Pending:'#795548',Cancelled:'#c62828',Packed:'#6a1b9a','Out for Delivery':'#0288d1'};
 
 function aTab(tab){curATab=tab;setMenu('#adminSide',tab);renderAdmin(tab);}
 function setMenu(sel,active){document.querySelectorAll(sel+' .smitem').forEach(el=>el.classList.toggle('on',el.textContent.trim().includes(active)));}
@@ -2657,7 +2704,7 @@ function renderAdmin(tab){
 }
 
 function renderAdminOverview(el){
-  const rev=ORDERS.filter(o=>o.status!=='Cancelled').reduce((a,o)=>a+o.total,0);
+  const rev=ORDERS.filter(o=>!isVoid(o.status)).reduce((a,o)=>a+o.total,0);
   el.innerHTML=`<div class="dtitle">📊 Dashboard Overview</div>
     <div class="sgrid">
       <div class="scard" style="border-left-color:#c62828" onclick="aTab('Orders')"><div class="slabel">Total Revenue</div><div class="sval" style="color:#c62828">${SETTINGS.currencySymbol} ${rev.toLocaleString()}</div><div style="font-size:11px;color:#999;margin-top:4px">Click to view orders</div></div>
@@ -2838,7 +2885,7 @@ function renderAdminOrders(el){
     <input class="inpf" id="ordSearch" placeholder="🔍 Search by Order ID or customer name..." oninput="filterOrds(this.value)" style="max-width:400px">
     <select id="ordStatusFilter" onchange="filterOrds(byId('ordSearch')?.value||'')" class="inpf" style="max-width:160px">
       <option value="">All Statuses</option>
-      ${['Pending','Processing','Packed','Shipped','Out for Delivery','Delivered','Cancelled'].map(s=>`<option>${s}</option>`).join('')}
+      ${['Pending','Processing','Packed','Shipping','Out for Delivery','Delivered','Cancelled','Returned'].map(s=>`<option>${s}</option>`).join('')}
     </select>
   </div>
   ${ORDERS.filter(o=>o.cancelReq).length?`<div style="background:#fff3e0;border-radius:8px;padding:12px;margin-bottom:14px;font-size:13px;border-left:4px solid #ff6f00">
@@ -2869,7 +2916,7 @@ function ordRows(ords){
       <button class="btn sm" style="margin-top:4px;display:block;background:#6a1b9a;color:#fff" onclick="openEditCustomer('${o.id}')">✏️ Edit Info</button>
       <button class="btn sm" style="margin-top:4px;display:block;background:#b71c1c;color:#fff" onclick="adminDeleteOrder('${o.id}')">🗑️ Delete</button>
       <button class="btn sm" style="margin-top:4px;display:block;background:#00695c;color:#fff" onclick="editOrderAmount('${o.id}','admin')">💰 Edit Amount</button>
-      ${o.status!=='Cancelled'&&o.status!=='Delivered'?`<button class="btn sm" style="margin-top:4px;display:block;background:#e65100;color:#fff" onclick="staffCancelOrder('${o.id}','admin')">🚫 Cancel Order</button>`:''}
+      ${!isVoid(o.status)&&o.status!=='Delivered'?`<button class="btn sm" style="margin-top:4px;display:block;background:#e65100;color:#fff" onclick="staffCancelOrder('${o.id}','admin')">🚫 Cancel Order</button>`:''}
       ${o.cancelReq?`<br><button class="btn red sm" style="margin-top:4px" onclick="approveCancelAdmin('${o.id}')">Approve Cancel</button>`:''}
     </td></tr>`).join('');
 }
@@ -2896,7 +2943,7 @@ function adminCustList(){
     if(!c&&p){const m=phs.get(p);if(m&&(!e||!m.email||em(m.email)===e))c=m;}
     if(!c&&!e&&!p)c=list.find(x=>!x.email&&!x.phone&&x.name===o.customer);
     if(!c){c={name:o.customer,email:o.email||'',phone:o.phone||'',orders:0,spent:0,joined:o.date||'',registered:false};list.push(c);}
-    if(o.status!=='Cancelled'){c.orders++;c.spent+=Number(o.total)||0;}
+    if(!isVoid(o.status)){c.orders++;c.spent+=Number(o.total)||0;}
     c.last=o.date||'';c.seq=i+1;
     if(!c.phone)c.phone=o.phone||'';
     index(c);
@@ -3641,12 +3688,14 @@ function confirmOrdUpd(){
   toast(`✅ Order ${o.id} updated!`);cm('mOrder');renderAdmin('Orders');
 }
 function approveCancelAdmin(oid){
-  if(!confirm('Approve cancellation and process refund?'))return;
+  const isRet=(ORDERS.find(x=>x.id===oid)||{}).status==='Delivered';
+  if(!confirm(isRet?'Approve return and process refund?':'Approve cancellation and process refund?'))return;
   const o=ORDERS.find(x=>x.id===oid);if(!o)return;
-  o.status='Cancelled';o.payStatus='Refunded';o.cancelReq=null;
+  const ns=o.status==='Delivered'?'Returned':'Cancelled';
+  o.status=ns;o.payStatus='Refunded';o.cancelReq=null;
   o.items.forEach(it=>{const p=PRODS.find(x=>x.id===it.pid);if(p)p.stock+=it.qty;});
-  updateOrderInFirestore(oid,{status:'Cancelled',payStatus:'Refunded',cancelReq:null});
-  toast(`✅ Order ${oid} cancelled and refund processed!`);renderAdmin('Orders');
+  updateOrderInFirestore(oid,{status:ns,payStatus:'Refunded',cancelReq:null});
+  toast(`✅ Order ${oid} ${ns.toLowerCase()} and refund processed!`);renderAdmin('Orders');
 }
 </script>
 <script>
@@ -3690,7 +3739,7 @@ function renderEmpOrders(el,e){
         <button class="btn gray sm" style="margin-top:4px;display:block" onclick="openInvoice('${o.id}')">🧾 Invoice PDF</button>
         <button class="btn green sm" style="margin-top:4px;display:block" onclick="shareInvoiceWhatsApp('${o.id}')">📱 WhatsApp</button>
         <button class="btn sm" style="margin-top:4px;display:block;background:#6a1b9a;color:#fff" onclick="openEditCustomer('${o.id}')">✏️ Edit Info</button>
-        ${o.status!=='Cancelled'&&o.status!=='Delivered'?`<button class="btn orange sm" style="margin-top:4px;display:block" onclick="openCancelReq('${o.id}')">Cancel Req</button>`:''}
+        ${!isVoid(o.status)&&o.status!=='Delivered'?`<button class="btn orange sm" style="margin-top:4px;display:block" onclick="openCancelReq('${o.id}')">Cancel Req</button>`:''}
       </td></tr>`).join('')}
     </tbody></table></div></div>`;
 }
@@ -3725,10 +3774,10 @@ function lookupOrd(){
     </div>
     <div style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
       <select id="ps_${o.id}" class="inpf" style="flex:1;min-width:150px">
-        ${['Pending','Processing','Packed','Shipped','Out for Delivery','Delivered','Cancelled'].map(s=>`<option${s===o.status?' selected':''}>${s}</option>`).join('')}
+        ${['Pending','Processing','Packed','Shipping','Out for Delivery','Delivered','Cancelled','Returned'].map(s=>`<option${s===o.status?' selected':''}>${s}</option>`).join('')}
       </select>
       <button class="btn blue" onclick="empProcess('${o.id}')">Update Status</button>
-      ${o.status!=='Cancelled'?`<button class="btn orange" onclick="openCancelReq('${o.id}')">Request Cancel</button>`:''}
+      ${!isVoid(o.status)?`<button class="btn orange" onclick="openCancelReq('${o.id}')">Request Cancel</button>`:''}
     </div>
   </div>`).join('');
 }
@@ -3826,7 +3875,7 @@ function clearSalesFilter(){salesFilter={from:'',to:''};byId('salesFrom').value=
 function setSalesView(btn,view){document.querySelectorAll('.tabBtn').forEach(b=>b.classList.remove('on'));btn.classList.add('on');showSalesView(view);}
 
 function getSalesOrders(){
-  let ords=ORDERS.filter(o=>o.status!=='Cancelled');
+  let ords=ORDERS.filter(o=>!isVoid(o.status));
   if(salesFilter.from)ords=ords.filter(o=>o.date>=salesFilter.from);
   if(salesFilter.to)ords=ords.filter(o=>o.date<=salesFilter.to);
   return ords;
@@ -3935,7 +3984,7 @@ function renderEmpDayEnd(el,e){
   const isToday=!dayEndViewDate;
   const t=dayEndViewDate||todayStr();
   const d=ensureDayEnd(t);
-  const ords=ORDERS.filter(o=>o.date===t&&o.status!=='Cancelled');
+  const ords=ORDERS.filter(o=>o.date===t&&!isVoid(o.status));
   const total=ords.reduce((a,o)=>a+o.total,0);
   el.innerHTML=`<div class="dtitle">🕛 Day End</div>
   <div style="padding:14px 16px;border-radius:8px;background:${isToday?'#e8f5e9':'#fff3e0'};border:2px solid ${isToday?'#2e7d32':'#e65100'};max-width:440px;margin-bottom:14px">
@@ -4608,7 +4657,7 @@ function canShowReview(pid){
   const p=PRODS.find(x=>x.id==pid),sid=(p&&p.sellerId)||'';
   if(sid&&(sid===u.uid||sid===_me.staffSid))return false;
   if(!u.isAnonymous&&(_me.account||loggedCust||(loggedSeller&&loggedSeller.id===u.uid&&loggedSeller.status==='Approved')))return true;
-  return ORDERS.some(o=>o.uid===u.uid&&o.status!=='Cancelled'&&(o.status==='Delivered'||(sid&&(o.sellerStatus||{})[sid]==='Delivered'))&&(o.items||[]).some(i=>i.pid==pid));
+  return ORDERS.some(o=>o.uid===u.uid&&!isVoid(o.status)&&(o.status==='Delivered'||(sid&&(o.sellerStatus||{})[sid]==='Delivered'))&&(o.items||[]).some(i=>i.pid==pid));
 }
 function syncReviewButtons(){
   document.querySelectorAll('.rvbtn').forEach(b=>{const d=canShowReview(b.dataset.pid)?'':'none';if(b.style.display!==d)b.style.display=d;});
@@ -4672,7 +4721,7 @@ function closeReview(){
   byId('mReview').style.display='none';
 }
 function orderDelivered(o){
-  if(o.status==='Cancelled')return false;
+  if(isVoid(o.status))return false;
   if(o.status==='Delivered')return true;
   const ids=o.sellerIds||[],own=(o.items||[]).some(i=>{const p=PRODS.find(x=>x.id==i.pid);return !p||!p.sellerId;});
   return !own&&ids.length>0&&ids.every(id=>(o.sellerStatus||{})[id]==='Delivered');
@@ -4730,7 +4779,7 @@ function doTrackOrder(){
   const o=ORDERS.find(x=>x.id===id||x.id===searchId);
   if(!o){const NF='<div style="color:#c62828;padding:10px;background:#fdecea;border-radius:8px">Order not found. Check the Order ID.</div>';
     db.collection('orders').doc(searchId).get().then(d=>{if(d.exists){ORDERS.push(d.data());doTrackOrder();}else res.innerHTML=NF;}).catch(()=>{res.innerHTML=NF;});return;}
-  const steps=['Pending','Processing','Packed','Shipped','Out for Delivery','Delivered'];
+  const steps=['Pending','Processing','Packed','Shipping','Out for Delivery','Delivered'];
   const icons=['🕐','⚙️','📦','🚚','🛵','✅'];
   const cur=steps.indexOf(o.status);
   res.innerHTML=`<div style="background:#f5f5f5;border-radius:8px;padding:12px;margin-bottom:12px">
@@ -4828,7 +4877,7 @@ function listenSellersRealtime(){
 function _mine(o,sid){return (o.items||[]).filter(i=>{const p=PRODS.find(x=>x.id==i.pid);return p&&p.sellerId===sid;});}
 function _amt(o,sid){return _mine(o,sid).reduce((a,i)=>{const p=PRODS.find(x=>x.id==i.pid);return a+(p?p.price*i.qty:0);},0);}
 function sellerFinance(s){
-  const earned=Math.round(ORDERS.filter(o=>o.status!=='Cancelled'&&_mine(o,s.id).length&&((o.sellerStatus||{})[s.id]==='Delivered')).reduce((a,o)=>a+_amt(o,s.id),0)*(1-(s.commission||10)/100));
+  const earned=Math.round(ORDERS.filter(o=>!isVoid(o.status)&&_mine(o,s.id).length&&((o.sellerStatus||{})[s.id]==='Delivered')).reduce((a,o)=>a+_amt(o,s.id),0)*(1-(s.commission||10)/100));
   const paid=PAYOUTS.filter(x=>x.sellerId===s.id).reduce((a,x)=>a+(+x.amount||0),0);
   return {earned,paid,due:earned-paid};
 }
@@ -4938,7 +4987,7 @@ function sellerOrdersPanel(s){
     <div>${_mine(o,s.id).map(i=>{const p=PRODS.find(x=>x.id==i.pid);return (p?p.name:i.name||'Item')+' ×'+i.qty;}).join(', ')}</div>
     <div>👤 ${o.customer||''} · 📞 ${o.phone||''}<br>📍 ${o.address||o.addr||''}</div>
     <div>${o.pay||''} (${o.payStatus||''}) · My amount: <b>${cs} ${_amt(o,s.id).toLocaleString()}</b>${o.status==='Cancelled'?' · <span style="color:#c62828">Cancelled</span>':''}</div>
-    <select onchange="sellerSetStatus('${o.id}',this.value)" style="margin-top:6px;padding:4px">${['Pending','Confirmed','Packed','Delivered'].map(x=>`<option${x===st?' selected':''}>${x}</option>`).join('')}</select></div>`;}).join(''):'<div style="color:#999;font-size:13px">No orders yet.</div>'}</div>`;
+    <select onchange="sellerSetStatus('${o.id}',this.value)" style="margin-top:6px;padding:4px">${['Pending','Processing','Packed','Shipping','Out for Delivery','Delivered','Returned'].map(x=>`<option${x===st?' selected':''}>${x}</option>`).join('')}</select></div>`;}).join(''):'<div style="color:#999;font-size:13px">No orders yet.</div>'}</div>`;
 }
 function renderSellerDashboard(){
   _rsd0();
@@ -5026,7 +5075,7 @@ function _rsd0(){
   const activeLogoUrl=(s.logos||[]).find(l=>l.id===s.activeLogo)?.url;
   const myProds=PRODS.filter(p=>p.sellerId===s.id);
   const myOrders=ORDERS.filter(o=>Array.isArray(o.items)&&o.items.some(i=>{const p=PRODS.find(x=>x.id===i.pid||x.id===parseInt(i.pid));return p&&p.sellerId===s.id;}));
-  const myRevenue=myOrders.filter(o=>o.status!=='Cancelled').reduce((sum,o)=>sum+o.items.filter(i=>{const p=PRODS.find(x=>x.id===i.pid||x.id===parseInt(i.pid));return p&&p.sellerId===s.id;}).reduce((s2,i)=>{const p=PRODS.find(x=>x.id===i.pid||x.id===parseInt(i.pid));return s2+(p?p.price*i.qty:0);},0),0);
+  const myRevenue=myOrders.filter(o=>!isVoid(o.status)).reduce((sum,o)=>sum+o.items.filter(i=>{const p=PRODS.find(x=>x.id===i.pid||x.id===parseInt(i.pid));return p&&p.sellerId===s.id;}).reduce((s2,i)=>{const p=PRODS.find(x=>x.id===i.pid||x.id===parseInt(i.pid));return s2+(p?p.price*i.qty:0);},0),0);
   const myEarnings=Math.round(myRevenue*(1-(s.commission||10)/100));
   showPg('account');
   byId('acctContent').innerHTML=`
@@ -5919,7 +5968,7 @@ function renderSellerTab(){
 // helpers: seller scoped data
 function sOrdersOf(S){return ORDERS.filter(o=>_mine(o,S.id).length).sort((a,b)=>String(b.id).localeCompare(String(a.id),undefined,{numeric:true}));}
 function sStats(S){
-  const prods=PRODS.filter(p=>p.sellerId===S.id),ords=sOrdersOf(S),ok=ords.filter(o=>o.status!=='Cancelled');
+  const prods=PRODS.filter(p=>p.sellerId===S.id),ords=sOrdersOf(S),ok=ords.filter(o=>!isVoid(o.status));
   const rev=ok.reduce((a,o)=>a+_amt(o,S.id),0);
   return{prods,live:prods.filter(prodLive).length,pend:prods.filter(p=>p.approval==='Pending').length,ords,ok,rev,net:Math.round(rev*(1-(S.commission||10)/100)),fin:sellerFinance(S)};
 }
@@ -5927,7 +5976,7 @@ const _apPill=p=>{const a=p.approval||'Approved';const c={Approved:['#e8f5e9','#
 
 function sOverview(S){
   const st=sStats(S),cs=_cur();
-  const pendingOrd=st.ords.filter(o=>o.status!=='Cancelled'&&((o.sellerStatus||{})[S.id]||'Pending')==='Pending').length;
+  const pendingOrd=st.ords.filter(o=>!isVoid(o.status)&&((o.sellerStatus||{})[S.id]||'Pending')==='Pending').length;
   const low=st.prods.filter(p=>p.stock<6).length;
   const days=[];for(let i=6;i>=0;i--){const d=new Date();d.setDate(d.getDate()-i);days.push(localDateStr(d));}
   const per=days.map(d=>st.ok.filter(o=>o.date===d).reduce((a,o)=>a+_amt(o,S.id),0));const mx=Math.max(1,...per);
@@ -6017,24 +6066,24 @@ function sOrders(S){
   const cs=_cur(),f=_SQ.orders;
   let list=sOrdersOf(S);
   if(f.q){const q=f.q.toLowerCase();list=list.filter(o=>String(o.id).toLowerCase().includes(q)||(o.customer||'').toLowerCase().includes(q)||(o.phone||'').includes(q));}
-  if(f.st!=='All')list=list.filter(o=>((o.sellerStatus||{})[S.id]||'Pending')===f.st);
+  if(f.st!=='All')list=list.filter(o=>sellerCur(o,S.id)===f.st);
   return `<div class="dtitle">📋 Orders (${list.length})</div>
   <div class="searchRow" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
    <input class="inpf" style="max-width:300px" placeholder="🔍 Order ID, customer, phone..." value="${_esc(f.q)}" oninput="_SQ.orders.q=this.value;clearTimeout(window._sot);window._sot=setTimeout(renderSellerTab,350)">
-   <select class="inpf" style="max-width:160px" onchange="_SQ.orders.st=this.value;renderSellerTab()">${['All','Pending','Confirmed','Packed','Delivered'].map(x=>`<option${x===f.st?' selected':''}>${x}</option>`).join('')}</select></div>
-  ${list.map(o=>{const st=(o.sellerStatus||{})[S.id]||'Pending';return `<div class="panel" style="padding:12px;margin-bottom:10px;font-size:13px">
+   <select class="inpf" style="max-width:160px" onchange="_SQ.orders.st=this.value;renderSellerTab()">${['All','Pending','Processing','Packed','Shipping','Out for Delivery','Delivered','Returned'].map(x=>`<option${x===f.st?' selected':''}>${x}</option>`).join('')}</select></div>
+  ${list.map(o=>{const st=sellerCur(o,S.id);return `<div class="panel" style="padding:12px;margin-bottom:10px;font-size:13px">
    <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px"><b style="color:#0d47a1">${o.id}</b><span style="color:#888">${o.date||''}</span></div>
    <div style="margin:6px 0">${_mine(o,S.id).map(i=>{const p=PRODS.find(x=>x.id==i.pid);return _esc((p?p.name:i.name||'Item'))+' ×'+i.qty;}).join(', ')}</div>
    <div>👤 ${_esc(o.customer)} · 📞 ${_esc(o.phone)}<br>📍 ${_esc(o.address||o.addr||'')}</div>
-   <div style="margin-top:4px">${_esc(o.pay||'')} (${_esc(o.payStatus||'')}) · My amount: <b>${cs} ${_n(_amt(o,S.id))}</b>${o.status==='Cancelled'?' · <span style="color:#c62828;font-weight:700">Cancelled</span>':''}</div>
-   <select class="inpf" style="max-width:170px;margin-top:8px" onchange="sellerSetStatus('${o.id}',this.value)">${['Pending','Confirmed','Packed','Delivered'].map(x=>`<option${x===st?' selected':''}>${x}</option>`).join('')}</select>
+   <div style="margin-top:4px">${_esc(o.pay||'')} (${_esc(o.payStatus||'')}) · My amount: <b>${cs} ${_n(_amt(o,S.id))}</b>${isVoid(o.status)?' · <span style="color:#c62828;font-weight:700">'+o.status+'</span>':''}</div>
+   <select class="inpf" style="max-width:170px;margin-top:8px" onchange="sellerSetStatus('${o.id}',this.value)">${['Pending','Processing','Packed','Shipping','Out for Delivery','Delivered','Returned'].map(x=>`<option${x===st?' selected':''}>${x}</option>`).join('')}</select>
    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
     <button class="btn gray sm" onclick="openInvoice('${o.id}')">🖨️ Print Invoice</button>
     <button class="btn blue sm" onclick="downloadInvoicePDF('${o.id}')">📥 PDF</button>
     <button class="btn green sm" onclick="shareInvoiceWhatsApp('${o.id}')">📱 WhatsApp</button>
     <button class="btn sm" style="background:#6a1b9a;color:#fff" onclick="sellerEditInfo('${o.id}')">✏️ Edit Customer Info</button>
     <button class="btn sm" style="background:#00695c;color:#fff" onclick="editOrderAmount('${o.id}','seller')">💰 Edit Amount</button>
-    ${o.status!=='Cancelled'&&o.status!=='Delivered'?`<button class="btn sm" style="background:#e65100;color:#fff" onclick="staffCancelOrder('${o.id}','seller')">🚫 Cancel Order</button>`:''}
+    ${!isVoid(o.status)&&o.status!=='Delivered'?`<button class="btn sm" style="background:#e65100;color:#fff" onclick="staffCancelOrder('${o.id}','seller')">🚫 Cancel Order</button>`:''}
    </div>
    ${o.cancelReq?`<div style="margin-top:6px;font-size:12px;color:#c62828;font-weight:700">⚠️ Cancel request admin ke paas pending hai</div>`:''}
    ${o.amtEdited?`<div style="margin-top:4px;font-size:11px;color:#00695c">💰 Amount edited: ${cs} ${_n(o.origTotal)} → ${cs} ${_n(o.total)} (by ${_esc(o.editedBy||'')})</div>`:''}
@@ -6047,7 +6096,7 @@ function sReport(S){
   const cs=_cur(),r=_SQ.rep;
   if(!r.to)r.to=localDateStr();
   if(!r.from){const d=new Date();d.setDate(d.getDate()-29);r.from=localDateStr(d);}
-  const ords=sOrdersOf(S).filter(o=>o.status!=='Cancelled'&&(!o.date||(o.date>=r.from&&o.date<=r.to)));
+  const ords=sOrdersOf(S).filter(o=>!isVoid(o.status)&&(!o.date||(o.date>=r.from&&o.date<=r.to)));
   const byDay={},byProd={};let items=0,gross=0;
   ords.forEach(o=>{
     const a=_amt(o,S.id);gross+=a;byDay[o.date||'—']=(byDay[o.date||'—']||0)+a;
@@ -6112,7 +6161,7 @@ function sCustomers(S){
   sOrdersOf(S).forEach(o=>{
     const k=(o.phone||o.email||o.customer||'').toLowerCase();if(!k)return;
     const c=map[k]=map[k]||{name:o.customer,phone:o.phone,email:o.email,address:o.address||o.addr,n:0,spent:0,last:''};
-    c.n++;if(o.status!=='Cancelled')c.spent+=_amt(o,S.id);if((o.date||'')>c.last)c.last=o.date||'';
+    c.n++;if(!isVoid(o.status))c.spent+=_amt(o,S.id);if((o.date||'')>c.last)c.last=o.date||'';
   });
   let list=Object.values(map).sort((a,b)=>b.spent-a.spent);
   if(_SQ.cust){const q=_SQ.cust.toLowerCase();list=list.filter(c=>(c.name||'').toLowerCase().includes(q)||(c.phone||'').includes(q)||(c.email||'').toLowerCase().includes(q));}
@@ -6661,7 +6710,8 @@ async function backfillOrderTrack(){
   toast('📦 Order tracking secured');
 }
 function _trackHTML(o){
-  const steps=['Pending','Processing','Packed','Shipped','Out for Delivery','Delivered'],icons=['🕐','⚙️','📦','🚚','🛵','✅'],cur=steps.indexOf(o.status);
+  o=fixStatus({...o});
+  const steps=ORDER_STEPS,icons=['🕐','⚙️','📦','🚚','🛵','✅'],cur=steps.indexOf(o.status);
   return `<div style="background:#f5f5f5;border-radius:8px;padding:12px;margin-bottom:12px">
     <div style="font-weight:700;font-size:13px">${_esc(o.id)}${o.customer?' — '+_esc(o.customer):''}</div>
     <div style="font-size:12px;color:#666">Date: ${_esc(o.date)} | Total: ${SETTINGS.currencySymbol} ${(+o.total||0).toLocaleString()}</div></div>
@@ -7017,7 +7067,7 @@ async function doDeleteOrders(ids){
 function custCancelOrder(oid){
   const o=ORDERS.find(x=>x.id===oid);
   if(!o){toast('⚠️ Order not found on this device — please contact the store');return;}
-  if(o.status==='Cancelled'){toast('This order is already cancelled');return;}
+  if(isVoid(o.status)){toast('This order is already '+o.status);return;}
   if(!['Pending','Processing'].includes(o.status)){toast('⚠️ This order is already '+o.status+' — please contact the store');return;}
   openTextInput('🚫 Cancel order '+oid,'Reason (e.g. ordered by mistake)','Ordered by mistake',reason=>{
     if(o.status==='Pending'){
@@ -7058,7 +7108,7 @@ function _ordRefresh(){
 }
 function editOrderAmount(oid,role){
   const a=_ordActor(oid,role);if(!a)return;const o=a.o;
-  if(o.status==='Cancelled'){toast('⚠️ The amount of a cancelled order cannot be edited');return;}
+  if(isVoid(o.status)){toast('⚠️ The amount of a cancelled order cannot be edited');return;}
   if(!a.all){toast('⚠️ This order includes products from other sellers — only admin can edit the amount');return;}
   openTextInput('💰 Edit order amount','New grand total ('+SETTINGS.currencySymbol+') — current: '+o.total.toLocaleString(),String(o.total),v=>{
     const n=Math.round(parseFloat(String(v).replace(/,/g,'')));
@@ -7070,7 +7120,7 @@ function editOrderAmount(oid,role){
 }
 function staffCancelOrder(oid,role){
   const a=_ordActor(oid,role);if(!a)return;const o=a.o;
-  if(o.status==='Cancelled'||o.status==='Delivered'){toast('⚠️ This order cannot be cancelled ('+o.status+')');return;}
+  if(isVoid(o.status)||o.status==='Delivered'){toast('⚠️ This order cannot be cancelled ('+o.status+')');return;}
   openTextInput('🚫 Cancel order '+oid,'Reason (e.g. customer ordered by mistake)','Customer ordered by mistake',reason=>{
     if(!a.all){ // mixed-seller order: seller sends request to admin
       o.cancelReq=a.by+': '+reason;updateOrderInFirestore(oid,{cancelReq:o.cancelReq});
@@ -7088,7 +7138,7 @@ function staffCancelOrder(oid,role){
 // ── Seller: customer info edit (ownership check) + refresh fix ──
 function sellerEditInfo(oid){
   const a=_ordActor(oid,'seller');if(!a)return;
-  if(a.o.status==='Cancelled'){toast('⚠️ A cancelled order cannot be edited');return;}
+  if(isVoid(a.o.status)){toast('⚠️ A cancelled order cannot be edited');return;}
   openEditCustomer(oid);
 }
 (function(){
@@ -7309,7 +7359,7 @@ async function reconcileStockRestores(){
   if(!admin&&!loggedSeller)return;
   _rcBusy=true;
   try{
-    const todo=ORDERS.filter(o=>o.status==='Cancelled'&&o.stockDeducted&&!o.stockRestored&&
+    const todo=ORDERS.filter(o=>isVoid(o.status)&&o.stockDeducted&&!o.stockRestored&&
       (admin||(o.items||[]).every(i=>{const p=PRODS.find(x=>x.id==i.pid);return p&&p.sellerId===uid;})));
     for(const o of todo){
       try{
@@ -7450,7 +7500,7 @@ function sellerAISystem(S){
   const {prods,orders}=_sMine(S);
   const cur=SETTINGS.currencySymbol;
   const ol=orders.slice(0,15).map(o=>_sOrderLine(o,S).line).join('\n');
-  const sold=orders.filter(o=>o.status!=='Cancelled').reduce((a,o)=>a+_sOrderLine(o,S).amt,0);
+  const sold=orders.filter(o=>!isVoid(o.status)).reduce((a,o)=>a+_sOrderLine(o,S).amt,0);
   return `You are "${aiBrand()} AI Help" for SELLERS on ${aiBrand()}.
 RULES: GREETING — when the seller greets you, greet them by their name "${S.name}" and welcome them to ${aiBrand()}; always call the platform "${aiBrand()}", never any older name. SCOPE (strict) — only help with this marketplace: the seller's products, stock, orders, sales and how to use the seller panel. For anything else (general knowledge, other websites/shops, coding, news, etc.) politely refuse in one sentence and offer panel help instead; never mention other platforms. Reply in the seller's language/script (English, Nepali, Roman Nepali, Hindi/Hinglish); short and practical (max ~120 words). Use ONLY the data below; never invent numbers. You cannot change anything yourself — guide the seller to the right panel button. For commission/payout/approval disputes tell them to contact admin (${SETTINGS.phone||SETTINGS.email}). You only know THIS seller's data; never discuss other sellers or customers' private details beyond what is below.
 SELLER: ${S.name} | commission ${S.commission!=null?S.commission+'%':'n/a'} | status ${S.status}
@@ -7472,7 +7522,7 @@ function sellerAILocal(msg,S){
     const p=orders.filter(o=>o.status==='Pending');return `📋 Pending orders: ${p.length}`+(p.length?'\n'+p.slice(0,8).map(o=>'• '+o.id+' — '+(o.customer||'')).join('\n'):'');
   }
   if(/sale|sales|bikri|revenue|summary/.test(m)){
-    const ok=orders.filter(o=>o.status!=='Cancelled');return `📈 Orders: ${orders.length} (cancelled ${orders.length-ok.length})\nApprox sales: ${cur} ${ok.reduce((a,o)=>a+_sOrderLine(o,S).amt,0).toLocaleString()}`;
+    const ok=orders.filter(o=>!isVoid(o.status));return `📈 Orders: ${orders.length} (cancelled ${orders.length-ok.length})\nApprox sales: ${cur} ${ok.reduce((a,o)=>a+_sOrderLine(o,S).amt,0).toLocaleString()}`;
   }
   if(/add.*stock|stock.*add|stock kaise|stock kasari/.test(m))return 'Open the Stock tab → press ➕ Add on the product row → enter quantity, date and note → Save. If the count is wrong, use ⚖️ to set the correct quantity.';
   if(/cancel/.test(m))return 'Orders tab → press 🚫 Cancel Order on the order card and write a reason. If the order has items from other sellers, the request goes to admin.';
@@ -7981,27 +8031,48 @@ function payByCard(oid){
   document.addEventListener('keydown',e=>{const f=LOGIN[e.target.id];if(f&&e.key==='Enter'&&!e.repeat&&!e.isComposing){e.preventDefault();window[f]();}});
   document.addEventListener('focusin',e=>{if(LOGIN[e.target.id]){e.target.setAttribute('enterkeyhint','go');e.target.setAttribute('autocapitalize','none');}});
 
-  // Order status: only admin can go back
-  const STEPS=['Pending','Processing','Packed','Shipped','Out for Delivery','Delivered','Cancelled'];
-  const S_STEPS=['Pending','Confirmed','Packed','Delivered'];
+  // Order status: aage hi badhega, peeche sirf admin. Delivered ke baad cancel = Returned
   const admin=()=>!!loggedAdmin||isAdminUser();
-  const back=(list,from,to)=>list.indexOf(to)<list.indexOf(from);
-  const deny=()=>toast('⚠️ Pachadi farkauna Admin le matra milchha');
-  const undo=(o,v)=>o.status==='Cancelled'&&v!=='Cancelled'&&(toast('⚠️ Cancel bhayeko order feri kholna mildaina'),true);
+  const check=(from,to)=>{
+    if(from===to)return {to};
+    if(isVoid(from))return {err:'⚠️ '+from+' order feri kholna mildaina'};
+    if(from==='Delivered'&&to==='Cancelled')to='Returned';
+    if(to==='Returned')return from==='Delivered'?{to}:{err:'⚠️ Returned sirf Delivered ke baad hota hai'};
+    if(!admin()&&to!=='Cancelled'&&ORDER_STEPS.indexOf(to)<ORDER_STEPS.indexOf(from))return {err:'⚠️ Pachadi farkauna Admin le matra milchha'};
+    return {to};
+  };
   const _ep=empProcess;empProcess=function(id){
     const o=ORDERS.find(x=>x.id===id),el=$('ps_'+id);if(!o||!el)return;
-    if(undo(o,el.value)||(!admin()&&back(STEPS,o.status,el.value))){if(o.status!=='Cancelled')deny();el.value=o.status;return;}
-    _ep(id);};
+    const r=check(o.status,el.value);
+    if(r.err){toast(r.err);el.value=o.status;return;}
+    el.value=r.to;_ep(id);};
   const _cu=confirmOrdUpd;confirmOrdUpd=function(){
-    const o=ORDERS.find(x=>x.id===updOrdId),v=$('ouStatus').value;if(!o)return;
-    if(undo(o,v))return;
-    if(!admin()&&back(STEPS,o.status,v)){deny();return;}
+    const o=ORDERS.find(x=>x.id===updOrdId);if(!o)return;
+    const r=check(o.status,$('ouStatus').value);
+    if(r.err){toast(r.err);return;}
+    $('ouStatus').value=r.to;
+    if(r.to==='Returned'&&o.status!=='Returned'&&$('ouPayStatus').value!=='Refunded'){
+      const sel=$('ouPayStatus');
+      if(![...sel.options].some(x=>x.value==='Refund Pending'))sel.add(new Option('Refund Pending'));
+      sel.value='Refund Pending';
+    }
     _cu();};
   const _ss=sellerSetStatus;sellerSetStatus=function(id,v){
     const o=ORDERS.find(x=>x.id===id),s=curSeller();if(!o||!s)return;
-    const cur=(o.sellerStatus||{})[s.id]||'Pending';
-    if(o.status==='Cancelled'||(!(admin()||(SELLER_CTX&&SELLER_CTX.byAdmin))&&back(S_STEPS,cur,v))){deny();renderSellerTab();return;}
-    _ss(id,v);};
+    const byAdmin=admin()||(SELLER_CTX&&SELLER_CTX.byAdmin),cur=sellerCur(o,s.id);
+    let r=check(cur,v);
+    if(byAdmin&&r.err&&!isVoid(cur)&&v!=='Returned')r={to:v};
+    if(r.err){toast(r.err);renderSellerTab();return;}
+    _ss(id,r.to);
+    // poora order isi seller ka hai to customer wala status bhi badlo
+    const own=(o.items||[]).length&&o.items.every(i=>{const p=PRODS.find(x=>x.id==i.pid);return p&&p.sellerId===s.id;});
+    if(!own||r.to===o.status||(!byAdmin&&check(o.status,r.to).err))return;
+    o.status=r.to;
+    const up={status:r.to};
+    if(r.to==='Returned'){o.payStatus='Refund Pending';up.payStatus=o.payStatus;}
+    updateOrderInFirestore(id,up);
+    db.collection('orderTrack').doc(id).set(up,{merge:true}).catch(()=>{});
+  };
   // grey out earlier steps in the dropdowns
   new MutationObserver(()=>{if(admin())return;
     document.querySelectorAll('select[id^="ps_"],select[onchange^="sellerSetStatus"]').forEach(sel=>{
@@ -8012,9 +8083,9 @@ function payByCard(oid){
   // Cancel: stock return + remove from sales / day-end total
   const _uo=updateOrderInFirestore;updateOrderInFirestore=function(id,up){
     _uo(id,up);
-    if(!up||up.status!=='Cancelled')return;
+    if(!up||!isVoid(up.status))return;
     const o=ORDERS.find(x=>x.id===id),d=o&&DAYEND[o.date];
-    if(d&&d.status==='Closed'){const l=ORDERS.filter(x=>x.date===o.date&&x.status!=='Cancelled');
+    if(d&&d.status==='Closed'){const l=ORDERS.filter(x=>x.date===o.date&&!isVoid(x.status));
       d.total=l.reduce((a,x)=>a+x.total,0);d.orders=l.length;saveDayEndToFirestore(o.date,d);}
     setTimeout(()=>reconcileStockRestores(),1500);
   };
@@ -8203,7 +8274,7 @@ db.collection('settings').doc('sellerRank').onSnapshot(d=>{SELLER_RANK=(d.exists
 setInterval(()=>{
   if(!isAdminUser()||STAFF_MODE||!ORDERS.length||!PRODS.length)return;
   const units={};
-  ORDERS.filter(o=>o.status!=='Cancelled').forEach(o=>(o.items||[]).forEach(i=>{const p=PRODS.find(x=>x.id==i.pid);if(p)units[storeId(p)]=(units[storeId(p)]||0)+(+i.qty||0);}));
+  ORDERS.filter(o=>!isVoid(o.status)).forEach(o=>(o.items||[]).forEach(i=>{const p=PRODS.find(x=>x.id==i.pid);if(p)units[storeId(p)]=(units[storeId(p)]||0)+(+i.qty||0);}));
   const j=JSON.stringify(units);if(j===_rankSaved)return;_rankSaved=j;
   db.collection('settings').doc('sellerRank').set({units}).catch(e=>console.error(e));
 },10000);
@@ -8617,7 +8688,7 @@ renderProds();
 <script>
 // ═══════════ CUSTOMER DASHBOARD: MY ORDERS (live) ═══════════
 (function(){
-  const STEPS=['Pending','Processing','Packed','Shipped','Out for Delivery','Delivered'];
+  const STEPS=['Pending','Processing','Packed','Shipping','Out for Delivery','Delivered'];
   const ICONS=['🕐','⚙️','📦','🚚','🛵','✅'];
   const seen={};           // orderId -> last snapshot, to announce changes
   let seenUid='';
@@ -8631,7 +8702,7 @@ renderProds();
   const money=n=>SETTINGS.currencySymbol+' '+(+n||0).toLocaleString();
 
   function card(o){
-    const cancelled=o.status==='Cancelled',cur=STEPS.indexOf(o.status);
+    const cancelled=isVoid(o.status),cur=STEPS.indexOf(o.status);
     const items=(o.items||[]).map(it=>{
       const p=PRODS.find(x=>x.id==it.pid);
       const st=p&&p.sellerId&&(o.sellerStatus||{})[p.sellerId];
@@ -8639,7 +8710,7 @@ renderProds();
         <span>${p?_esc((p.emoji||'📦')+' '+p.name):'📦 Item'} × ${+it.qty||0}${st?` <span style="color:#1a237e;font-size:11px">(Seller: ${_esc(st)})</span>`:''}</span>
         <span style="white-space:nowrap">${p?money(p.price*it.qty):''}</span></div>`;}).join('');
     const track=cancelled
-      ?`<div style="background:#fdecea;color:#c62828;border-radius:8px;padding:10px;margin:10px 0;font-weight:700">🚫 Order Cancelled${o.cancelReason?' — '+_esc(o.cancelReason):''}</div>`
+      ?`<div style="background:#fdecea;color:#c62828;border-radius:8px;padding:10px;margin:10px 0;font-weight:700">🚫 Order ${_esc(o.status)}${o.cancelReason?' — '+_esc(o.cancelReason):''}</div>`
       :`<div class="trackSteps">${STEPS.map((s,i)=>`<div class="tStep"><div class="tDot ${i<cur?'done':i===cur?'active':''}">${ICONS[i]}</div><div class="tLabel ${i<cur?'done':i===cur?'active':''}">${s}</div></div>`).join('')}</div>`;
     const btn=(cls,fn,label)=>`<button class="btn ${cls} sm" onclick="${fn}('${_esc(o.id)}')">${label}</button>`;
     return `<div style="border:1px solid #eee;border-radius:10px;padding:12px;margin-bottom:12px;font-size:13px">
@@ -8647,7 +8718,7 @@ renderProds();
         <strong>${_esc(o.id)}</strong><span style="color:#666">${_esc(o.date)}</span></div>
       <div style="margin-top:4px;font-weight:700;color:${cancelled?'#c62828':o.status==='Delivered'?'#2e7d32':'#e65100'}">Status: ${_esc(o.status)}</div>
       ${track}
-      ${o.cancelReq?'<div style="color:#e65100;margin-bottom:6px">⚠️ Cancel request pending</div>':''}
+      ${o.cancelReq?'<div style="color:#e65100;margin-bottom:6px">⚠️ '+(/^Return:/.test(o.cancelReq)?'Return':'Cancel')+' request pending</div>':''}
       ${items}
       <div style="margin-top:8px;line-height:1.7">
         <div><b>Total:</b> ${money(o.total)}${o.amtEdited?` <span style="color:#e65100;font-size:11px">(updated, pehle ${money(o.origTotal)})</span>`:''}</div>
@@ -8659,6 +8730,7 @@ renderProds();
         ${o.installments?btn('gray','viewInstallments','📅 EMI'):''}
         ${o.payLink&&/Awaiting/.test(o.payStatus||'')&&!cancelled?btn('blue','payByCard','💳 Pay Now'):''}
         ${['Pending','Processing'].includes(o.status)&&!o.cancelReq?btn('red','custCancelOrder','🚫 Cancel'):''}
+        ${o.status==='Delivered'&&!o.cancelReq?btn('orange','custReturnOrder','↩️ Return'):''}
       </div></div>`;
   }
 
@@ -8760,6 +8832,22 @@ invoicePDFBlob=async function(oid){
     html2canvas:{scale:2,useCORS:true,scrollX:0,scrollY:0},jsPDF:{unit:'pt',format:'letter'},pagebreak:{mode:['css','legacy']}})
     .from(el).outputPdf('blob');
 };
+</script>
+<script>
+// ═══════════ CUSTOMER: Return request (sirf Delivered order) ═══════════
+function custReturnOrder(oid){
+  const o=ORDERS.find(x=>x.id===oid);
+  if(!o||o.status!=='Delivered'){toast('⚠️ Return sirf Delivered order ka ho sakta hai');return;}
+  if(o.cancelReq){toast('Request pehle se pending hai');return;}
+  openTextInput('↩️ Return order '+oid,'Return ka reason (e.g. item damaged)','',reason=>{
+    const r=String(reason||'').trim();
+    if(!r){toast('⚠️ Reason likhna zaroori hai');return;}
+    const req='Return: '+r.slice(0,200);
+    db.collection('orders').doc(oid).update({cancelReq:req}).then(()=>{
+      o.cancelReq=req;toast('✅ Return request store ko bhej di gayi');refreshOrdersView();
+    }).catch(e=>{console.error(e);toast('⚠️ Return request nahi gayi — store se contact karein');});
+  });
+}
 </script>
 </body>
 </html>
