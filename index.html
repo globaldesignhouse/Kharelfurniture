@@ -787,7 +787,7 @@ img{max-width:100%}
     </div>
     <div class="fg">
       <div><label>Stock Qty *</label><input id="mp_stock" type="number" min="0"></div>
-      <div><label>Rating (1-5)</label><input id="mp_rating" type="number" step="0.1" min="1" max="5" placeholder="4.5"></div>
+      <div style="display:none"><label>Rating (1-5)</label><input id="mp_rating" type="number" step="0.1" min="1" max="5" placeholder="4.5"></div>
     </div>
     <div class="fg">
       <div><label>Warranty</label><select id="mp_warranty" onchange="handleWarrantySelect(this)">
@@ -1214,6 +1214,8 @@ function listenOrdersRealtime(){
 // Jo bhi orders screen abhi khuli hai usko refresh kar deta hai
 function refreshOrdersView(){
   if(loggedAdmin&&curATab==='Orders')renderAdmin('Orders');
+  if(loggedAdmin&&curATab==='Customers'&&byId('custQ'))filtCust(byId('custQ').value);
+  scheduleReviewAsk();
   if(loggedEmp&&(curETab==='Orders'||curETab==='Process'))renderEmp(curETab);
 }
 
@@ -1275,11 +1277,7 @@ let OFFERS=[
   {id:'OF004',name:'Back to School',code:'BTS25',disc:25,cat:'Kids',start:'2026-09-01',expiry:'2026-09-15',status:'Scheduled',used:0},
 ];
 
-let CUSTS=[
-  {id:'C001',name:'Anita Sharma',email:'anita@email.com',phone:'+977 984-1122001',orders:8,spent:435750,joined:'Jan 2024',address:'Thamel, Kathmandu'},
-  {id:'C002',name:'Kiran Thapa',email:'kiran@email.com',phone:'+977 984-1122002',orders:3,spent:136150,joined:'Mar 2024',address:'New Baneshwor, Kathmandu'},
-  {id:'C003',name:'Sunita Gurung',email:'sunita@email.com',phone:'+977 984-1122003',orders:15,spent:1004500,joined:'Oct 2023',address:'Jawalakhel, Lalitpur'},
-];
+let CUSTS=[]; // only real customers (from Firestore + orders)
 
 let EMPS=[
   {id:'E001',name:'Sarita Adhikari',username:'sarita.adhikari',role:'Sales Associate',email:'sarita@kharelfurniture.com.np',phone:'+977 984-1123001',wa:'+977 984-1123001',img:'',joinDate:'2024-01-15',resignDate:'',status:'Active',sales:638400,orders:47,shiftType:'daily',shiftStart:'09:00',shiftEnd:'18:00',shiftFrom:'',shiftTo:'',shiftDays:['Mon','Tue','Wed','Thu','Fri'],salBase:20000,salFood:3000,salTrans:2000,salHouse:5000,salTotal:30000,schedule:[]},
@@ -1420,7 +1418,7 @@ function listenCustsRealtime(){
       else if(idx>-1){CUSTS[idx]={...CUSTS[idx],...data};}
       else{CUSTS.push(data);}
     });
-    if(loggedAdmin&&curATab==='Customers')renderAdmin('Customers');
+    if(loggedAdmin&&curATab==='Customers'&&byId('custQ'))filtCust(byId('custQ').value);
   },err=>console.error('Firestore customers listen error:',err));
 }
 
@@ -1651,7 +1649,7 @@ function getProds(){
   if(s==='low')p=[...p].sort((a,b)=>a.price-b.price);
   if(s==='high')p=[...p].sort((a,b)=>b.price-a.price);
   if(s==='disc')p=[...p].sort((a,b)=>b.discount-a.discount);
-  if(s==='rate')p=[...p].sort((a,b)=>b.rating-a.rating);
+  if(s==='rate')p=[...p].sort((a,b)=>revStat(b).avg-revStat(a).avg||revStat(b).n-revStat(a).n);
   return p;
 }
 function prodImgEl(p,h){
@@ -1670,7 +1668,7 @@ function renderProds(){
     <div class="pbody">
       <div class="pcat">${p.cat}${p.sellerName&&!/kharel ?furniture|shukla e-shopping/i.test(p.sellerName)?` · <span style='color:#1a237e;cursor:pointer;font-size:10px' onclick='event.stopPropagation();setSellerFilter("${p.sellerId}","${p.sellerName}")'>🏪 ${p.sellerName}</span>`:''}</div>
       <div class="pname" onclick="openDetail(${p.id})">${p.name}</div>
-      <div class="pstars">${stars(p.rating)} <span>(${p.reviews})</span></div>
+      <div class="pstars">${ratingHTML(p)}</div>
       <div class="pprices"><span class="pprice">${SETTINGS.currencySymbol} ${p.price.toLocaleString()}</span><span class="pold">${SETTINGS.currencySymbol} ${p.old.toLocaleString()}</span></div>
       <div class="pstock" style="color:${p.stock<6?'#c62828':'#2e7d32'}">${p.stock<6?'⚠️ Only '+p.stock+' left':'✅ In Stock'}</div>
       <div class="pbtns">
@@ -1704,7 +1702,7 @@ function openDetail(pid){
         <span style="text-decoration:line-through;color:#bbb">${SETTINGS.currencySymbol} ${p.old.toLocaleString()}</span>
         <span class="pill" style="background:#ffebee;color:#c62828">-${p.discount}%</span>
       </div>
-      <div style="font-size:13px;color:#ff6f00;margin-bottom:8px">${stars(p.rating)} <span style="color:#999">(${p.reviews} reviews)</span></div>
+      <div id="pdRating" data-pid="${p.id}" style="font-size:13px;color:#ff6f00;margin-bottom:8px">${ratingHTML(p,true)}</div>
       <div style="font-size:13px;margin-bottom:12px;color:${p.stock<6?'#c62828':'#2e7d32'}">${p.stock<6?'⚠️ Only '+p.stock+' left':'✅ In Stock ('+p.stock+')'}</div>
       <div style="font-size:12px;margin-bottom:12px"><span class="pill" style="background:#e3f2fd;color:#0d47a1">🛡️ Warranty: ${p.warranty||'No Warranty'}</span></div>
       <div style="display:flex;align-items:center;gap:10px;margin-bottom:14px">
@@ -1725,7 +1723,7 @@ function openDetail(pid){
       <div style="border-top:1px solid #eee;padding-top:12px;font-size:13px;color:#555;line-height:1.6"><strong>Description:</strong><br>${p.desc||'No description available.'}</div>
           <div style="border-top:1px solid #eee;padding-top:14px;margin-top:14px">
         <div style="font-size:14px;font-weight:700;margin-bottom:10px">⭐ Customer Reviews</div>
-        <div>${typeof renderReviews==='function'?renderReviews(p.id):'No reviews yet.'}</div>
+        <div id="pdReviews">${typeof renderReviews==='function'?renderReviews(p.id):'No reviews yet.'}</div>
       </div>
       ${p.video?`<div style="margin-top:14px"><strong style="font-size:13px">📹 Product Video</strong><div style="margin-top:8px">${videoEmbed(p.video)}</div></div>`:''}
     </div>`;
@@ -2668,7 +2666,7 @@ function renderAdminOverview(el){
       <div class="scard" style="border-left-color:#c62828" onclick="aTab('Orders')"><div class="slabel">Total Revenue</div><div class="sval" style="color:#c62828">${SETTINGS.currencySymbol} ${rev.toLocaleString()}</div><div style="font-size:11px;color:#999;margin-top:4px">Click to view orders</div></div>
       <div class="scard" style="border-left-color:#ff6f00" onclick="aTab('Orders')"><div class="slabel">Total Orders</div><div class="sval" style="color:#ff6f00">${ORDERS.length}</div><div style="font-size:11px;color:#999;margin-top:4px">Click to manage</div></div>
       <div class="scard" style="border-left-color:#2e7d32" onclick="aTab('Products')"><div class="slabel">Total Products</div><div class="sval" style="color:#2e7d32">${PRODS.length}</div><div style="font-size:11px;color:#999;margin-top:4px">Click to manage</div></div>
-      <div class="scard" style="border-left-color:#0d47a1" onclick="aTab('Customers')"><div class="slabel">Customers</div><div class="sval" style="color:#0d47a1">${CUSTS.length}</div><div style="font-size:11px;color:#999;margin-top:4px">Click to view</div></div>
+      <div class="scard" style="border-left-color:#0d47a1" onclick="aTab('Customers')"><div class="slabel">Customers</div><div class="sval" style="color:#0d47a1">${adminCustList().length}</div><div style="font-size:11px;color:#999;margin-top:4px">Click to view</div></div>
       <div class="scard" style="border-left-color:#6a1b9a" onclick="aTab('Employees')"><div class="slabel">Employees</div><div class="sval" style="color:#6a1b9a">${EMPS.length}</div><div style="font-size:11px;color:#999;margin-top:4px">Click to manage</div></div>
       <div class="scard" style="border-left-color:#e65100" onclick="aTab('Products')"><div class="slabel">Low Stock</div><div class="sval" style="color:#e65100">${PRODS.filter(p=>p.stock<6).length}</div><div style="font-size:11px;color:#999;margin-top:4px">Click to review</div></div>
     </div>
@@ -2888,32 +2886,55 @@ function filterOrds(q){
   if(title)title.textContent=`📋 Orders (${ords.length}${sf||q?' of '+ORDERS.length:''})`;
 }
 
+// Registered accounts + everyone who has placed an order (guests too)
+function adminCustList(){
+  const em=v=>String(v||'').trim().toLowerCase(),ph=v=>String(v||'').replace(/\D/g,'').slice(-10);
+  const list=[],ids=new Map(),ems=new Map(),phs=new Map();
+  const index=c=>{if(em(c.email))ems.set(em(c.email),c);if(ph(c.phone))phs.set(ph(c.phone),c);};
+  CUSTS.forEach(x=>{const c={...x,orders:0,spent:0,last:'',registered:true};list.push(c);if(c.id)ids.set(c.id,c);index(c);});
+  const num=o=>+String(o.id).replace(/\D/g,'')||0;
+  [...ORDERS].sort((a,b)=>String(a.date||'').localeCompare(String(b.date||''))||num(a)-num(b)).forEach((o,i)=>{
+    const e=em(o.email),p=ph(o.phone);if(!o.customer&&!e&&!p)return;
+    let c=ids.get(o.uid)||(e&&ems.get(e));
+    if(!c&&p){const m=phs.get(p);if(m&&(!e||!m.email||em(m.email)===e))c=m;}
+    if(!c&&!e&&!p)c=list.find(x=>!x.email&&!x.phone&&x.name===o.customer);
+    if(!c){c={name:o.customer,email:o.email||'',phone:o.phone||'',orders:0,spent:0,joined:o.date||'',registered:false};list.push(c);}
+    if(o.status!=='Cancelled'){c.orders++;c.spent+=Number(o.total)||0;}
+    c.last=o.date||'';c.seq=i+1;
+    if(!c.phone)c.phone=o.phone||'';
+    index(c);
+  });
+  return list.sort((a,b)=>(b.seq||0)-(a.seq||0)); // latest order first
+}
 function renderAdminCustomers(el){
-  el.innerHTML=`<div class="dtitle">👥 Customers (${CUSTS.length})</div>
+  const all=adminCustList();
+  el.innerHTML=`<div class="dtitle">👥 Customers (<span id="custCount">${all.length}</span>)</div>
   <div class="searchRow">
-    <input class="inpf" placeholder="🔍 Search by name, email or phone..." oninput="filtCust(this.value)" style="max-width:400px">
+    <input class="inpf" id="custQ" placeholder="🔍 Search by name, email or phone..." oninput="filtCust(this.value)" style="max-width:400px">
   </div>
   <div class="panel"><div style="overflow-x:auto"><table>
     <thead><tr><th>Customer</th><th>Email</th><th>Phone</th><th>Orders</th><th>Spent</th><th>Joined</th></tr></thead>
-    <tbody id="custTB">${custRows(CUSTS)}</tbody>
+    <tbody id="custTB">${custRows(all)}</tbody>
   </table></div></div>`;
 }
 function custRows(cs){
-  return cs.map(c=>`<tr>
+  return cs.map(c=>{const name=String(c.name||'Customer');return `<tr>
     <td><div style="display:flex;align-items:center;gap:8px">
-      <div style="width:32px;height:32px;border-radius:50%;background:#c62828;color:#fff;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;flex-shrink:0">${c.name.split(' ').map(w=>w[0]).join('')}</div>
-      <span style="font-weight:600">${c.name}</span></div></td>
-    <td style="color:#0d47a1">${c.email} <button class="btn orange sm" title="Reset password" onclick="adminPassResetFor('cus:${c.email}')">🔑</button></td>
-    <td>${c.phone}</td>
+      <div style="width:32px;height:32px;border-radius:50%;background:#c62828;color:#fff;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;flex-shrink:0">${_esc(name.split(' ').map(w=>w[0]||'').join('').slice(0,3))}</div>
+      <span style="font-weight:600">${_esc(name)}</span>${c.registered?'':' <span style="font-size:10px;color:#e65100;background:#fff3e0;border-radius:8px;padding:1px 6px">Guest</span>'}</div></td>
+    <td style="color:#0d47a1">${_esc(c.email||'—')} ${c.registered&&c.email?`<button class="btn orange sm" title="Reset password" data-em="${_esc(c.email)}" onclick="adminPassResetFor('cus:'+this.dataset.em)">🔑</button>`:''}</td>
+    <td>${_esc(c.phone||'—')}</td>
     <td style="text-align:center;font-weight:700">${c.orders}</td>
-    <td style="font-weight:700;color:#2e7d32">${SETTINGS.currencySymbol} ${c.spent.toLocaleString()}</td>
-    <td style="color:#999">${c.joined}</td>
-  </tr>`).join('');
+    <td style="font-weight:700;color:#2e7d32">${SETTINGS.currencySymbol} ${Number(c.spent||0).toLocaleString()}</td>
+    <td style="color:#999">${_esc(c.joined||'')}</td>
+  </tr>`;}).join('');
 }
 function filtCust(q){
   const el=byId('custTB');if(!el)return;
-  const lq=q.toLowerCase();
-  el.innerHTML=custRows(CUSTS.filter(c=>c.name.toLowerCase().includes(lq)||c.email.toLowerCase().includes(lq)||c.phone.includes(q)));
+  const lq=String(q||'').toLowerCase();
+  const all=adminCustList();
+  const n=byId('custCount');if(n)n.textContent=all.length;
+  el.innerHTML=custRows(all.filter(c=>[c.name,c.email,c.phone].some(v=>String(v||'').toLowerCase().includes(lq))));
 }
 
 let empSearchQuery='';
@@ -4517,7 +4538,7 @@ function openCompare(){
   const getVal=(p,a)=>{
     if(a==='Price')return SETTINGS.currencySymbol+' '+p.price.toLocaleString();
     if(a==='Category')return p.cat;if(a==='Discount')return p.discount+'%';
-    if(a==='Rating')return '★ '+p.rating;if(a==='Stock')return p.stock+' units';
+    if(a==='Rating'){const r=revStat(p);return '★ '+r.avg.toFixed(1)+' ('+r.n+')';}if(a==='Stock')return p.stock+' units';
     if(a==='Warranty')return p.warranty||'N/A';return '-';
   };
   const tbl=document.getElementById('compareTable');
@@ -4532,7 +4553,7 @@ function openCompare(){
 
 // ── REVIEWS ──
 let reviewProdId=null,reviewStar=5;
-let productReviews={},_revNew=[],_revOld={};
+let productReviews={},_revNew=[],_revOld={},_revLoaded=false,_askOrder=null,_askTimer=null,_asked=false,_revBusy=false;
 const _rv=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function _revMerge(){
   const m={};
@@ -4540,7 +4561,55 @@ function _revMerge(){
   Object.entries(_revOld).forEach(([pid,list])=>{m[pid]=(m[pid]||[]).concat(list);});
   productReviews=m;
 }
-function openReview(pid){
+// Rating starts at 5.0. Each 5★ review: +0.2 (max 5.0). Each 1–4★ review: −0.1.
+function revStat(p){
+  const l=[...(productReviews[p.id]||[])].sort((a,b)=>(a.ts||0)-(b.ts||0)); // oldest first
+  let t=50; // tenths, avoids 4.899999
+  l.forEach(r=>{t=(parseInt(r.stars)===5)?Math.min(50,t+2):Math.max(10,t-1);});
+  return{n:l.length,avg:t/10};
+}
+function ratingHTML(p,word){
+  const r=revStat(p);
+  return `<span style="position:relative;display:inline-block;color:#ddd;white-space:nowrap">★★★★★<span style="position:absolute;left:0;top:0;overflow:hidden;width:${r.avg*20}%;color:#ff6f00">★★★★★</span></span> <b>${r.avg.toFixed(1)}</b> <span style="color:#999">(${r.n}${word?' reviews':''})</span>${r.n&&r.avg===5?' <span style="color:#2e7d32;font-weight:700">Excellent</span>':''}`;
+}
+// Who may review: customer / seller account = any product. Guest = only a delivered order.
+async function reviewEligibility(pid){
+  const u=auth.currentUser;
+  if(!u)return{ok:false,msg:'Please try again in a moment'};
+  if((productReviews[pid]||[]).some(r=>r.uid===u.uid))return{ok:false,msg:'You have already reviewed this product'};
+  // seller and seller's staff can't review their own shop's product
+  const own=(PRODS.find(x=>x.id==pid)||{}).sellerId;
+  if(own){
+    let mine=own===u.uid;
+    if(!mine&&!u.isAnonymous){
+      try{const st=await db.collection('sellerStaff').doc(u.uid).get();mine=st.exists&&st.data().sellerId===own;}catch(e){console.error(e);}
+    }
+    if(mine)return{ok:false,msg:'You cannot review your own shop’s product'};
+  }
+  if(!u.isAnonymous){
+    try{
+      if((await db.collection('customers').doc(u.uid).get()).exists)return{ok:true};
+      const sl=await db.collection('sellers').doc(u.uid).get();
+      if(sl.exists&&sl.data().status==='Approved')return{ok:true};
+    }catch(e){console.error(e);}
+  }
+  const p=PRODS.find(x=>x.id==pid),sid=(p&&p.sellerId)||'';
+  for(const o of ORDERS){
+    if(o.uid!==u.uid||o.status==='Cancelled')continue;
+    if(o.status!=='Delivered'&&!(sid&&(o.sellerStatus||{})[sid]==='Delivered'))continue;
+    const it=(o.items||[]).find(i=>i.pid==pid);
+    if(it)return{ok:true,proof:{oid:o.id,qty:it.qty}};
+  }
+  return{ok:false,msg:'Review only after delivery of your order, or sign in with a customer / seller account'};
+}
+async function openReview(pid){
+  const e=await reviewEligibility(pid);
+  if(!e.ok){toast('⚠️ '+e.msg);return;}
+  showReviewBox(pid);
+}
+function showReviewBox(pid){
+  const ask=byId('reviewAsk');if(ask)ask.style.display='none';
+  _askOrder=null;
   reviewProdId=pid;reviewStar=5;
   const p=PRODS.find(x=>x.id===pid);
   const el=document.getElementById('reviewProdName');if(el)el.textContent=p?p.name:'';
@@ -4553,16 +4622,57 @@ function setReviewStar(n){
   reviewStar=n;
   document.querySelectorAll('#starRow span').forEach((el,i)=>el.classList.toggle('on',i<n));
 }
-function submitReview(){
+async function submitReview(){
   const name=(document.getElementById('reviewName')||{}).value?.trim();
   const text=(document.getElementById('reviewText')||{}).value?.trim();
   if(!name||!text){toast('Fill in name and review!');return;}
   if(name.length>60||text.length>1000){toast('Name 60 / review 1000 characters samma');return;}
-  const u=auth.currentUser;if(!u){toast('Please try again in a moment');return;}
-  const pid=reviewProdId;
-  db.collection('reviews').add({pid:String(pid),name,text,stars:reviewStar,date:new Date().toLocaleDateString(),uid:u.uid,ts:Date.now()})
-    .then(()=>{document.getElementById('mReview').style.display='none';toast('Review submitted!');openDetail(pid);})
-    .catch(e=>{console.error(e);toast('⚠️ Review pathauna sakiyena');});
+  if(_revBusy)return;_revBusy=true;
+  const pid=reviewProdId,fromAsk=!!_askOrder,stars=reviewStar;
+  try{
+    const e=await reviewEligibility(pid);
+    if(!e.ok){toast('⚠️ '+e.msg);return;}
+    const u=auth.currentUser; // one review per person per product
+    await db.collection('reviews').doc(u.uid+'_'+pid).set({pid:String(pid),name,text,stars,date:new Date().toLocaleDateString(),uid:u.uid,ts:Date.now(),...(e.proof||{})});
+    closeReview();toast('Review submitted! Thank you 🙏');if(!fromAsk)openDetail(pid);
+  }catch(x){console.error(x);toast('⚠️ Review pathauna sakiyena');}
+  finally{_revBusy=false;}
+}
+// ✕ / Cancel / Submit: close, and don't ask again for that order
+function closeReview(){
+  if(_askOrder){
+    try{const a=JSON.parse(localStorage.getItem('kf_rvask')||'[]');a.push(_askOrder);localStorage.setItem('kf_rvask',JSON.stringify(a.slice(-50)));}catch(e){}
+    _askOrder=null;
+  }
+  byId('mReview').style.display='none';
+}
+function orderDelivered(o){
+  if(o.status==='Cancelled')return false;
+  if(o.status==='Delivered')return true;
+  const ids=o.sellerIds||[],own=(o.items||[]).some(i=>{const p=PRODS.find(x=>x.id==i.pid);return !p||!p.sellerId;});
+  return !own&&ids.length>0&&ids.every(id=>(o.sellerStatus||{})[id]==='Delivered');
+}
+function scheduleReviewAsk(){clearTimeout(_askTimer);_askTimer=setTimeout(maybeAskReview,1500);}
+function maybeAskReview(){
+  const u=typeof auth!=='undefined'&&auth.currentUser;
+  if(_asked||!u||!_revLoaded||!PRODS.length)return;
+  if(loggedAdmin||loggedEmp||loggedSeller||isAdminUser())return;
+  // don't interrupt checkout or another popup
+  if([...document.querySelectorAll('.overlay')].some(el=>getComputedStyle(el).display!=='none'))return;
+  if(byId('pg-cart')&&byId('pg-cart').classList.contains('on'))return;
+  const num=o=>+String(o.id).replace(/\D/g,'')||0;
+  const o=ORDERS.filter(x=>x.uid===u.uid&&orderDelivered(x))
+    .sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))||num(b)-num(a))[0];
+  if(!o)return;
+  let done=[];try{done=JSON.parse(localStorage.getItem('kf_rvask')||'[]');}catch(e){}
+  if(done.includes(o.id))return;
+  const item=[...(o.items||[])].reverse().find(i=>PRODS.some(p=>p.id==i.pid&&p.sellerId!==u.uid)&&!(productReviews[i.pid]||[]).some(r=>r.uid===u.uid));
+  if(!item)return;
+  _asked=true;
+  showReviewBox(PRODS.find(p=>p.id==item.pid).id);
+  _askOrder=o.id;
+  byId('reviewAsk').style.display='block';
+  byId('reviewName').value=String((loggedCust&&loggedCust.name)||o.customer||'').slice(0,60);
 }
 function renderReviews(pid){
   const revs=productReviews[pid]||[];
@@ -4572,7 +4682,7 @@ function renderReviews(pid){
 }
 function listenReviewsRealtime(){
   if(typeof db==='undefined')return;
-  db.collection('reviews').onSnapshot(sn=>{_revNew=sn.docs.map(d=>({...d.data(),id:d.id}));_revMerge();},e=>console.error(e));
+  db.collection('reviews').onSnapshot(sn=>{_revNew=sn.docs.map(d=>({...d.data(),id:d.id}));_revLoaded=true;_revMerge();},e=>console.error(e));
   // पुराना reviews (पढ्न मात्र)
   db.collection('settings').doc('reviews').onSnapshot(doc=>{
     try{_revOld=doc.exists?JSON.parse(doc.data().data):{};}catch(e){_revOld={};}
@@ -5351,15 +5461,17 @@ init();
   <div id="trackResult"></div>
   <button onclick="document.getElementById('mTrack').style.display='none'" class="btn" style="margin-top:14px;background:#eee;color:#333">Close</button>
 </div></div>
-<div id="mReview" class="overlay" style="display:none"><div class="mbox">
+<div id="mReview" class="overlay" style="display:none"><div class="mbox" style="position:relative">
+  <button onclick="closeReview()" aria-label="Close" style="position:absolute;top:8px;right:10px;border:none;background:none;font-size:20px;cursor:pointer;color:#666">✕</button>
   <div style="font-size:16px;font-weight:800;margin-bottom:4px">⭐ Write a Review</div>
+  <div id="reviewAsk" style="display:none;font-size:13px;color:#2e7d32;background:#e8f5e9;border-radius:8px;padding:8px 10px;margin-bottom:8px">✅ Your order has been delivered. Would you like to review it? (Optional — press ✕ to skip)</div>
   <div style="font-weight:600;font-size:14px;margin-bottom:10px;color:#555" id="reviewProdName"></div>
   <div class="starRow" id="starRow"><span onclick="setReviewStar(1)">★</span><span onclick="setReviewStar(2)">★</span><span onclick="setReviewStar(3)">★</span><span onclick="setReviewStar(4)">★</span><span onclick="setReviewStar(5)">★</span></div>
   <input class="inpf" id="reviewName" placeholder="Your name" style="margin-bottom:8px">
   <textarea class="inpf" id="reviewText" placeholder="Your review..." rows="3" style="resize:none;margin-bottom:12px"></textarea>
   <div style="display:flex;gap:8px">
     <button onclick="submitReview()" class="btn red">Submit</button>
-    <button onclick="document.getElementById('mReview').style.display='none'" class="btn" style="background:#eee;color:#333">Cancel</button>
+    <button onclick="closeReview()" class="btn" style="background:#eee;color:#333">Cancel</button>
   </div>
 </div></div>
 <div id="mContact" class="overlay" style="display:none"><div class="mbox">
@@ -5656,7 +5768,7 @@ function getProds(){
   if(s==='low')p=[...p].sort((a,b)=>a.price-b.price);
   if(s==='high')p=[...p].sort((a,b)=>b.price-a.price);
   if(s==='disc')p=[...p].sort((a,b)=>b.discount-a.discount);
-  if(s==='rate')p=[...p].sort((a,b)=>b.rating-a.rating);
+  if(s==='rate')p=[...p].sort((a,b)=>revStat(b).avg-revStat(a).avg||revStat(b).n-revStat(a).n);
   return p;
 }
 function aiFindProducts(msg){
@@ -5740,7 +5852,7 @@ function curSeller(){
   if(!SELLER_CTX)return null;
   return SELLERS.find(x=>x.id===SELLER_CTX.id)||(loggedSeller&&loggedSeller.id===SELLER_CTX.id?loggedSeller:null);
 }
-const _S_TABS=[['Overview','📊 Overview'],['Products','📦 Products'],['Orders','📋 Orders'],['Stock','📦 Stock'],['AIHelp','🤖 AI Help'],['SalesReport','📈 Sales Report'],['Messages','💬 Messages'],['Customers','👥 Customers'],['Employees','👷 Employees'],['FlashSale','⚡ Flash Sale'],['Coupons','🎟️ Coupons'],['Categories','📂 Categories'],['Media','🗂️ Media Storage'],['Settings','⚙️ Settings']];
+const _S_TABS=[['Overview','📊 Overview'],['Products','📦 Products'],['Orders','📋 Orders'],['Stock','📦 Stock'],['AIHelp','🤖 AI Help'],['SalesReport','📈 Sales Report'],['Messages','💬 Messages'],['Customers','👥 Customers'],['Reviews','⭐ Reviews'],['Employees','👷 Employees'],['FlashSale','⚡ Flash Sale'],['Coupons','🎟️ Coupons'],['Categories','📂 Categories'],['Media','🗂️ Media Storage'],['Settings','⚙️ Settings']];
 function renderSellerDashboard(){
   if(!SELLER_CTX||!SELLER_CTX.byAdmin){
     if(!loggedSeller)return;
@@ -5776,7 +5888,7 @@ function renderSellerTab(){
   if(_inboxFor!==S.id)startInbox();
   const _un=_threads.filter(t=>t.unreadSeller).length;
   byId('sellerSide').innerHTML=_S_TABS.map(([k,l])=>`<div class="smitem ${k===curSTab?'on':''}" onclick="sTab('${k}')">${l}${k==='Messages'&&_un?` <span style="background:#ff6f00;color:#fff;border-radius:10px;padding:0 7px;font-size:11px;font-weight:700">${_un}</span>`:''}</div>`).join('');
-  const R={Overview:sOverview,Products:sProducts,Orders:sOrders,Stock:sStock,AIHelp:sAIHelp,SalesReport:sReport,Messages:sMessages,Customers:sCustomers,Employees:sEmployees,FlashSale:sFlash,Coupons:sCoupons,Categories:sCategories,Settings:sSettings,Media:sMedia}[curSTab]||sOverview;
+  const R={Overview:sOverview,Products:sProducts,Orders:sOrders,Stock:sStock,AIHelp:sAIHelp,SalesReport:sReport,Messages:sMessages,Customers:sCustomers,Reviews:sReviews,Employees:sEmployees,FlashSale:sFlash,Coupons:sCoupons,Categories:sCategories,Settings:sSettings,Media:sMedia}[curSTab]||sOverview;
   el.innerHTML=(byAdm?`<div style="background:#fff3e0;border-left:4px solid #ff6f00;padding:10px 14px;border-radius:6px;margin-bottom:14px;font-size:13px">👁️ You are viewing <b>${_esc(S.name)}</b>'s complete dashboard as Admin. Everything shown here belongs to this seller only.</div>`:'')+R(S);
 }
 // helpers: seller scoped data
@@ -5936,6 +6048,40 @@ function sRepCSV(){
 }
 
 // ── Customers (only people who bought from this seller) ──
+let _sellRevRepMap={},_sellRevRepFor='',_sellRevRepUnsub=null;
+function sReviews(S){
+  const u=auth.currentUser,key=(u?u.uid:'')+':'+S.id;
+  if(_sellRevRepFor!==key){
+    if(_sellRevRepUnsub)_sellRevRepUnsub();
+    _sellRevRepFor=key;_sellRevRepMap={};
+    _sellRevRepUnsub=db.collection('reviewReports').where('sellerId','==',S.id).onSnapshot(sn=>{
+      _sellRevRepMap=Object.fromEntries(sn.docs.map(d=>[d.id,d.data()]));
+      if(curSTab==='Reviews'&&byId('pg-seller').classList.contains('on'))renderSellerTab();
+    },e=>{console.error(e);_sellRevRepFor='';});
+  }
+  const mine=new Map(PRODS.filter(p=>p.sellerId===S.id).map(p=>[String(p.id),p]));
+  const list=_revNew.filter(r=>mine.has(String(r.pid))).sort((a,b)=>b.ts-a.ts);
+  return `<div class="dtitle">⭐ Product Reviews (${list.length})</div>
+  <div style="font-size:12px;color:#666;margin-bottom:10px">If a review is wrong or unfair, ask the admin to remove it. The review stays visible until the admin decides.</div>
+  ${list.map(r=>{const rq=_sellRevRepMap[r.id],n=Math.min(5,Math.max(1,parseInt(r.stars)||5));
+    return `<div class="panel" style="padding:12px;margin-bottom:10px;font-size:13px"><b>${_esc(mine.get(String(r.pid)).name)}</b>
+    <div style="color:#ff6f00">${'★'.repeat(n)}${'☆'.repeat(5-n)} <span style="color:#888">· ${_esc(r.name)} · ${_esc(r.date)}</span></div>
+    <div style="margin:4px 0 8px">${_esc(r.text)}</div>
+    ${!rq?`<button class="btn red sm" data-id="${_esc(r.id)}" onclick="requestReviewRemoval(this.dataset.id)">🚩 Request removal</button>`
+      :rq.status==='Rejected'?'<span style="color:#c62828">❌ Admin rejected your request — review stays</span>':'<span style="color:#e65100">⏳ Waiting for admin</span>'}
+    </div>`;}).join('')||'<div class="panel" style="padding:20px;text-align:center;color:#999">No reviews yet.</div>'}`;
+}
+function requestReviewRemoval(id){
+  const r=_revNew.find(x=>x.id===id),S=curSeller();if(!r||!S)return;
+  openTextInput('🚩 Request review removal','Why should the admin remove it?','',reason=>{
+    reason=String(reason||'').replace(/</g,'').trim().slice(0,500);
+    if(!reason){toast('⚠️ Please write a reason');return;}
+    db.collection('reviewReports').doc(id).set({reviewId:id,pid:String(r.pid),sellerId:S.id,reason,status:'Pending',ts:Date.now()})
+      .then(()=>toast('✅ Request sent to admin'))
+      .catch(e=>{console.error(e);toast('⚠️ Request not sent');});
+  });
+}
+
 function sCustomers(S){
   const cs=_cur(),map={};
   sOrdersOf(S).forEach(o=>{
@@ -7873,7 +8019,41 @@ function payByCard(oid){
 <script>
 // ═══════════ ADMIN: CONTACT MESSAGES + REVIEW DELETE ═══════════
 (function(){
-  let msgs=[],old=[],unsub=null;
+  let msgs=[],old=[],unsub=null,reports=[],repUnsub=null;
+  function badge(){
+    const el=document.querySelector('#adminSide .smitem[onclick*="ContactMsgs"]');if(!el)return;
+    const n=reports.filter(x=>x.status==='Pending').length;
+    el.textContent='✉️ Messages & Reviews'+(n?' ('+n+' 🚩)':'');
+  }
+  function watchReports(){
+    if(repUnsub){repUnsub();repUnsub=null;reports=[];}
+    if(isAdminUser())repUnsub=db.collection('reviewReports').onSnapshot(sn=>{reports=sn.docs.map(d=>({...d.data(),id:d.id}));badge();draw();},e=>console.error(e));
+    badge();
+  }
+  auth.onAuthStateChanged(()=>setTimeout(watchReports,1500));
+  function requests(){
+    return reports.filter(x=>x.status==='Pending').sort((a,b)=>b.ts-a.ts).map(q=>{
+      const r=_revNew.find(y=>y.id===q.id);if(!r)return'';
+      const p=PRODS.find(y=>String(y.id)===String(r.pid)),sl=(typeof SELLERS!=='undefined'?SELLERS:[]).find(y=>y.id===q.sellerId);
+      return `<div class="panel" style="padding:12px;margin-bottom:8px;border-left:4px solid #c62828">
+        <b>${_rv(p?p.name:r.pid)}</b> · seller: ${_rv(sl?sl.name:q.sellerId)}
+        <div style="margin-top:4px">${_rv(r.stars)}★ by ${_rv(r.name)}: ${_rv(r.text)}</div>
+        <div style="color:#c62828;margin-top:4px">Seller's reason: ${_rv(q.reason)}</div>
+        <div style="display:flex;gap:8px;margin-top:8px">
+          <button class="btn red sm" data-id="${_rv(q.id)}" onclick="adminDelDoc('reviews',this.dataset.id)">🗑️ Delete review</button>
+          <button class="btn gray sm" data-id="${_rv(q.id)}" onclick="adminRejectReport(this.dataset.id)">✖ Reject request (keep review)</button>
+        </div></div>`;
+    }).join('');
+  }
+  window.adminRejectReport=id=>{
+    db.collection('reviewReports').doc(id).update({status:'Rejected'}).then(()=>toast('Request rejected — review stays')).catch(()=>toast('⚠️ Update failed'));
+  };
+  // old reviews (saved before the reviews collection existed)
+  window.adminDelOldReview=(pid,i)=>{
+    if(!confirm('Delete garne?')||!_revOld[pid])return;
+    const next=JSON.parse(JSON.stringify(_revOld));next[pid].splice(i,1);
+    db.collection('settings').doc('reviews').set({data:JSON.stringify(next)}).then(()=>toast('🗑️ Deleted')).catch(()=>toast('⚠️ Delete bhayena'));
+  };
   function draw(){
     const el=byId('adminDash');if(!el||curATab!=='ContactMsgs')return;
     const card=(h,btn)=>`<div class="panel" style="padding:12px;margin-bottom:8px">${h}${btn}</div>`;
@@ -7881,7 +8061,9 @@ function payByCard(oid){
     const m=[...msgs].sort((a,b)=>b.ts-a.ts).concat(old).map(x=>card(`<b>${_rv(x.subject)}</b><div style="font-size:12px;color:#666">${_rv(x.name)} · ${_rv(x.email)} · ${_rv(x.date)}</div><div>${_rv(x.message)}</div>`,x.ts?del('contactMessages',x.id):'')).join('');
     const r=[..._revNew].sort((a,b)=>b.ts-a.ts).map(x=>{const p=PRODS.find(y=>String(y.id)===x.pid);
       return card(`<b>${_rv(x.name)}</b> · ${_rv(x.stars)}★ · ${_rv(p?p.name:x.pid)}<div>${_rv(x.text)}</div>`,del('reviews',x.id));}).join('');
-    el.innerHTML=`<div class="dtitle">✉️ Contact messages</div>${m||'No messages.'}<div class="dtitle" style="margin-top:18px">⭐ Reviews</div>${r||'No reviews.'}`;
+    const o=Object.entries(_revOld).flatMap(([pid,l])=>l.map((x,i)=>{const p=PRODS.find(y=>String(y.id)===pid);
+      return card(`<b>${_rv(x.name)}</b> · ${_rv(x.stars)}★ · ${_rv(p?p.name:pid)} · old<div>${_rv(x.text)}</div>`,`<button class="btn red sm" style="margin-top:6px" data-pid="${_rv(pid)}" onclick="adminDelOldReview(this.dataset.pid,${i})">🗑️ Delete</button>`);})).join('');
+    el.innerHTML=`<div class="dtitle">🚩 Review removal requests</div>${requests()||'No pending requests.'}<div class="dtitle" style="margin-top:18px">⭐ Reviews</div>${(r+o)||'No reviews.'}<div class="dtitle" style="margin-top:18px">✉️ Contact messages</div>${m||'No messages.'}`;
   }
   function start(){
     if(unsub||!isAdminUser())return;
@@ -7891,8 +8073,9 @@ function payByCard(oid){
   }
   window.adminDelDoc=(col,id)=>{
     if(!confirm('Delete garne?'))return;
-    db.collection(col).doc(id).delete().then(()=>{toast('🗑️ Deleted');setTimeout(draw,300);}).catch(()=>toast('⚠️ Delete bhayena'));
+    db.collection(col).doc(id).delete().then(()=>{if(col==='reviews')db.collection('reviewReports').doc(id).delete().catch(()=>{});toast('🗑️ Deleted');setTimeout(draw,300);}).catch(()=>toast('⚠️ Delete bhayena'));
   };
+  window._drawMsgs=draw;
   const prev=renderAdmin;
   renderAdmin=function(tab){
     if(tab==='ContactMsgs'){start();draw();return;}
@@ -7912,7 +8095,7 @@ const EMP_ADMIN={a_products:['Products','Products (add / edit / delete)'],a_orde
 const EMP_DEFAULT=Object.keys(EMP_PERMS);
 const SELLER_PERMS={products:'Products + Media',orders:'Orders',stock:'Stock',report:'Sales Report',messages:'Messages',customers:'Customers',employees:'Employees',flash:'Flash Sale',coupons:'Coupons',categories:'Categories'};
 const STAFF_PERMS={overview:'Overview (sales & earnings)',products:'Products + Media',orders:'Orders',stock:'Stock',report:'Sales Report',messages:'Messages',customers:'Customers',flash:'Flash Sale',coupons:'Coupons'};
-const TAB_PERM={Overview:'overview',Products:'products',Media:'products',Orders:'orders',Stock:'stock',SalesReport:'report',Messages:'messages',Customers:'customers',Employees:'employees',FlashSale:'flash',Coupons:'coupons',Categories:'categories'};
+const TAB_PERM={Overview:'overview',Products:'products',Media:'products',Orders:'orders',Stock:'stock',SalesReport:'report',Messages:'messages',Customers:'customers',Reviews:'products',Employees:'employees',FlashSale:'flash',Coupons:'coupons',Categories:'categories'};
 
 let SUB_ADMIN='',EMP_ACCESS=[],STAFF_MODE=false,SELLER_STAFF=null,_permUnsub=null;
 const isOwnerUser=()=>!!(auth.currentUser&&auth.currentUser.uid===ADMIN_UID);
@@ -7947,9 +8130,9 @@ getProds=function(){
   if(s==='low')return p.sort((a,b)=>a.price-b.price);
   if(s==='high')return p.sort((a,b)=>b.price-a.price);
   if(s==='disc')return p.sort((a,b)=>b.discount-a.discount);
-  if(s==='rate')return p.sort((a,b)=>b.rating-a.rating);
+  if(s==='rate')return p.sort((a,b)=>revStat(b).avg-revStat(a).avg||revStat(b).n-revStat(a).n);
   // default: सबैभन्दा धेरै review भएको माथि, त्यसपछि top seller
-  return p.sort((a,b)=>realRev(b)-realRev(a)||(b.reviews||0)-(a.reviews||0)||(SELLER_RANK[storeId(b)]||0)-(SELLER_RANK[storeId(a)]||0)||b.rating-a.rating);
+  return p.sort((a,b)=>realRev(b)-realRev(a)||(SELLER_RANK[storeId(b)]||0)-(SELLER_RANK[storeId(a)]||0)||revStat(b).avg-revStat(a).avg);
 };
 function renderStoreStrip(){
   const g=byId('pgrid');if(!g)return;
@@ -7975,17 +8158,20 @@ function openStore(id){
 const _renderProdsU=renderProds;
 renderProds=function(){
   _renderProdsU();
-  document.querySelectorAll('#pgrid .pcard').forEach(c=>{
-    const m=(c.querySelector('.pimg').getAttribute('onclick')||'').match(/openDetail\((\d+)\)/);if(!m)return;
-    const p=PRODS.find(x=>String(x.id)===m[1]),el=c.querySelector('.pstars span');
-    if(p&&el)el.textContent='('+((p.reviews||0)+realRev(p))+')';
-  });
   renderStoreStrip();
 };
 const _doSearchU=doSearch;
 doSearch=function(){if(activeSellerFilter)setSellerFilter(null,'');_doSearchU();};
 const _revMergeU=_revMerge;
-_revMerge=function(){_revMergeU();if(byId('pg-home')&&byId('pg-home').classList.contains('on'))renderProds();};
+_revMerge=function(){
+  _revMergeU();
+  if(byId('pg-home')&&byId('pg-home').classList.contains('on'))renderProds();
+  const d=byId('pdRating'),p=d&&PRODS.find(x=>String(x.id)===d.dataset.pid);
+  if(p){d.innerHTML=ratingHTML(p,true);byId('pdReviews').innerHTML=renderReviews(p.id);}
+  if(curSTab==='Reviews'&&byId('pg-seller').classList.contains('on'))renderSellerTab();
+  if(window._drawMsgs)window._drawMsgs();
+  scheduleReviewAsk();
+};
 db.collection('settings').doc('sellerRank').onSnapshot(d=>{SELLER_RANK=(d.exists&&d.data().units)||{};renderProds();},e=>console.error(e));
 // Admin login हुँदा: कुन store ले कति unit बेच्यो (order को निजी जानकारी होइन, गन्ती मात्र)
 setInterval(()=>{
@@ -8086,10 +8272,12 @@ function openStaffTools(){
   byId('adminWelcome').textContent='👷 '+loggedEmp.name;
   showPg('admin');aTab(tabs[0]);
   listenCustsRealtime();
+  if(staffCan('a_customers'))listenOrdersRealtime();
 }
 function endStaffMode(){
   if(!STAFF_MODE)return;
   STAFF_MODE=false;loggedAdmin=null;
+  listenOrdersRealtime();
   document.querySelectorAll('#adminSide .smitem').forEach(el=>el.style.display='');
   byId('adminDash').innerHTML='';
 }
@@ -8117,7 +8305,7 @@ const _listenCustsU=listenCustsRealtime;
 listenCustsRealtime=function(){
   if(!staffCan('a_customers')){_listenCustsU();return;}
   if(window._custUnsub)window._custUnsub();
-  window._custUnsub=db.collection('customers').onSnapshot(sn=>{CUSTS=sn.docs.map(d=>d.data());if(STAFF_MODE&&curATab==='Customers'&&!_typing())renderAdmin('Customers');},e=>console.error(e));
+  window._custUnsub=db.collection('customers').onSnapshot(sn=>{CUSTS=sn.docs.map(d=>d.data());if(STAFF_MODE&&curATab==='Customers'&&byId('custQ'))filtCust(byId('custQ').value);},e=>console.error(e));
 };
 
 const EMP_TAB={Orders:'orders',Process:'orders',Inventory:'inventory',Sales:'sales',DayEnd:'dayend',Help:'help'};
@@ -8206,6 +8394,7 @@ const _listenSellersU=listenSellersRealtime;
 listenSellersRealtime=function(){if(SELLER_STAFF){SELLERS=[loggedSeller];return;}_listenSellersU();};
 const _ordersQueryU=ordersQuery;
 ordersQuery=function(){
+  if(staffCan('a_customers'))return db.collection('orders');
   if(SELLER_STAFF){
     if(!['overview','orders','report','customers','stock'].some(k=>SELLER_STAFF.perms.includes(k)))return null;
     return db.collection('orders').where('sellerIds','array-contains',SELLER_STAFF.sellerId);
