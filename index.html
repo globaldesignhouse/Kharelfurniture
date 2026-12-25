@@ -1308,9 +1308,30 @@ function deleteProdFromFirestore(pid){
   if(typeof db==='undefined')return;
   db.collection('products').doc(String(pid)).delete().catch(err=>console.error('Firestore product delete error:',err));
 }
+// Products ki copy browser me (IndexedDB) - refresh par photo turant dikhe
+let _prodLive=false;const _prodCached=new Set();
+function _prodStore(mode,fn){
+  try{const r=indexedDB.open('kf_cache',1);
+    r.onupgradeneeded=()=>r.result.createObjectStore('c');
+    r.onsuccess=()=>{try{const t=r.result.transaction('c',mode);fn(t.objectStore('c'));t.oncomplete=()=>r.result.close();}catch(e){}};
+  }catch(e){}
+}
+function loadProdCache(){
+  _prodStore('readonly',st=>{const g=st.get('products');g.onsuccess=()=>{
+    if(_prodLive||!g.result)return;
+    g.result.forEach(d=>{const i=PRODS.findIndex(p=>p.id===d.id);if(i>-1)PRODS[i]={...PRODS[i],...d};else{PRODS.push(d);_prodCached.add(d.id);}});
+    renderProds();
+  };});
+}
 function listenProdsRealtime(){
   if(typeof db==='undefined')return;
+  loadProdCache();
   db.collection('products').onSnapshot(snapshot=>{
+    _prodLive=true;
+    const all=snapshot.docs.map(d=>d.data()),ids=new Set(all.map(d=>d.id));
+    _prodCached.forEach(id=>{if(!ids.has(id)){const i=PRODS.findIndex(p=>p.id===id);if(i>-1)PRODS.splice(i,1);}});
+    _prodCached.clear();
+    _prodStore('readwrite',st=>st.put(all,'products'));
     snapshot.docChanges().forEach(change=>{
       const data=change.doc.data();const pid=data.id;
       const idx=PRODS.findIndex(p=>p.id===pid);
@@ -1628,7 +1649,7 @@ function renderProds(){
     <div class="pimg" style="height:140px;cursor:pointer" onclick="openDetail(${p.id})">
       <span class="dbadge">-${p.discount}%</span>
       ${prodImgEl(p,140)}
-      <button class="wbtn" id="wb${p.id}" onclick="event.stopPropagation();toggleWish(${p.id})">${wish.has(p.id)?'❤️':'🤍'}</button>
+      <button class="wbtn" id="wb${p.id}" onclick="event.stopPropagation();toggleWish(${p.id})">${wish.has(p.id)?'❤️':'♡'}</button>
     </div>
     <div class="pbody">
       <div class="pcat">${p.cat}${p.sellerName&&!/kharel ?furniture|shukla e-shopping/i.test(p.sellerName)?` · <span style='color:#1a237e;cursor:pointer;font-size:10px' onclick='event.stopPropagation();setSellerFilter("${p.sellerId}","${p.sellerName}")'>🏪 ${p.sellerName}</span>`:''}</div>
@@ -1656,7 +1677,7 @@ function openDetail(pid){
   byId('pdbox').innerHTML=`
     <div>
       <div style="background:linear-gradient(135deg,#fff8f0,#ffe0b2);border-radius:10px;min-height:340px;display:flex;align-items:center;justify-content:center;position:relative;overflow:hidden">
-        ${p.img?`<img src="${p.img}" style="width:100%;height:340px;object-fit:cover;border-radius:10px">`:`<span style="font-size:130px">${p.emoji}</span>`}
+        ${p.img?`<img src="${p.img}" onclick="openZoom(this.src)" title="Full view" style="width:100%;height:340px;object-fit:cover;border-radius:10px;cursor:zoom-in">`:`<span style="font-size:130px">${p.emoji}</span>`}
       </div>
     </div>
     <div>
@@ -1679,7 +1700,7 @@ function openDetail(pid){
       <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px">
         <button onclick="addCartD(${p.id})" class="btn red" style="padding:11px 20px;font-size:14px">🛒 Add to Cart</button>
         <button onclick="addCartD(${p.id},true)" class="btn orange" style="padding:11px 20px;font-size:14px">⚡ Buy Now</button>
-        <button onclick="toggleWish(${p.id})" id="dwb${p.id}" style="padding:11px 14px;border:1px solid #ddd;background:#fff;border-radius:5px;font-size:16px;cursor:pointer">${wish.has(p.id)?'❤️':'🤍'}</button>
+        <button onclick="toggleWish(${p.id})" id="dwb${p.id}" style="padding:11px 14px;border:1px solid #ddd;background:#fff;border-radius:5px;font-size:16px;cursor:pointer">${wish.has(p.id)?'❤️':'♡'}</button>
       </div>
      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
         <button onclick="toggleCompare(${p.id})" style="padding:7px 12px;border:1px solid #1a237e;background:#e8eaf6;color:#1a237e;border-radius:6px;font-size:12px;cursor:pointer;font-weight:600">⚖️ Compare</button>
@@ -1723,7 +1744,7 @@ function updBadges(){
 function toggleWish(pid){
   if(wish.has(pid))wish.delete(pid); else wish.add(pid);
   updBadges();
-  ['wb','dwb'].forEach(pre=>{const el=byId(pre+pid);if(el)el.textContent=wish.has(pid)?'❤️':'🤍';});
+  ['wb','dwb'].forEach(pre=>{const el=byId(pre+pid);if(el)el.textContent=wish.has(pid)?'❤️':'♡';});
 }
 function renderCart(){
   var ci=document.getElementById('citems');
@@ -8218,6 +8239,58 @@ saveEmp=async function(){
   toast(note);cm('mEmp');renderAdmin(empModalReturnTab);
 };
 renderProds();
+</script>
+
+<!-- PHOTO FULL VIEW + ZOOM -->
+<div id="zoomBox" style="display:none;position:fixed;inset:0;z-index:100000;background:#000;overflow:hidden;touch-action:none">
+  <img id="zoomImg" alt="Product photo" draggable="false" style="width:100%;height:100%;object-fit:contain;user-select:none;cursor:grab">
+  <div style="position:absolute;left:0;right:0;bottom:20px;display:flex;justify-content:center;gap:10px">
+    <button onclick="zoomBy(1/1.4)" aria-label="Zoom out" style="width:46px;height:46px;border-radius:50%;border:none;font-size:22px">−</button>
+    <button onclick="zoomReset()" style="height:46px;padding:0 18px;border-radius:23px;border:none;font-weight:700">Reset</button>
+    <button onclick="zoomBy(1.4)" aria-label="Zoom in" style="width:46px;height:46px;border-radius:50%;border:none;font-size:22px">+</button>
+  </div>
+  <button onclick="closeZoom()" aria-label="Close" style="position:absolute;top:14px;right:14px;width:44px;height:44px;border-radius:50%;border:none;font-size:20px">✕</button>
+</div>
+<script>
+(function(){
+  const box=document.getElementById('zoomBox'),img=document.getElementById('zoomImg'),pts=new Map();
+  let z=1,x=0,y=0,lastTap=0,moved=false;
+  function draw(){
+    const mx=box.clientWidth*(z-1)/2,my=box.clientHeight*(z-1)/2;
+    x=Math.max(-mx,Math.min(mx,x));y=Math.max(-my,Math.min(my,y));
+    img.style.transform='translate('+x+'px,'+y+'px) scale('+z+')';
+  }
+  // (cx,cy) wala point apni jagah rahe
+  function zoomAt(f,cx,cy){
+    const n=Math.max(1,Math.min(6,z*f)),k=n/z,dx=cx-box.clientWidth/2,dy=cy-box.clientHeight/2;
+    x=dx-(dx-x)*k;y=dy-(dy-y)*k;z=n;draw();
+  }
+  window.zoomBy=f=>zoomAt(f,box.clientWidth/2,box.clientHeight/2);
+  window.zoomReset=()=>{z=1;x=0;y=0;draw();};
+  window.openZoom=src=>{img.src=src;pts.clear();zoomReset();box.style.display='block';document.body.style.overflow='hidden';};
+  window.closeZoom=()=>{box.style.display='none';document.body.style.overflow='';};
+  box.addEventListener('wheel',e=>{e.preventDefault();zoomAt(e.deltaY<0?1.2:1/1.2,e.clientX,e.clientY);},{passive:false});
+  img.addEventListener('pointerdown',e=>{e.preventDefault();img.setPointerCapture(e.pointerId);pts.set(e.pointerId,{x:e.clientX,y:e.clientY});moved=pts.size>1;});
+  img.addEventListener('pointermove',e=>{
+    const p=pts.get(e.pointerId);if(!p)return;
+    const n={x:e.clientX,y:e.clientY};
+    if(pts.size===2){ // pinch
+      const o=[...pts].find(a=>a[0]!==e.pointerId)[1];
+      const d0=Math.hypot(p.x-o.x,p.y-o.y),d1=Math.hypot(n.x-o.x,n.y-o.y);
+      if(d0)zoomAt(d1/d0,(n.x+o.x)/2,(n.y+o.y)/2);
+    }else{x+=n.x-p.x;y+=n.y-p.y;draw();}
+    if(Math.hypot(n.x-p.x,n.y-p.y)>3)moved=true;
+    pts.set(e.pointerId,n);
+  });
+  img.addEventListener('pointerup',e=>{
+    pts.delete(e.pointerId);
+    if(moved||pts.size)return;
+    const t=Date.now();
+    if(t-lastTap<300){z>1?zoomReset():zoomAt(2.5,e.clientX,e.clientY);lastTap=0;}else lastTap=t;
+  });
+  img.addEventListener('pointercancel',e=>pts.delete(e.pointerId));
+  document.addEventListener('keydown',e=>{if(e.key==='Escape')closeZoom();});
+})();
 </script>
 </body>
 </html>
