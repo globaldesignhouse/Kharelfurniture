@@ -312,7 +312,7 @@ img{max-width:100%}
   <div id="navRow">
     <div class="logo" onclick="goHome();" title=""><span id="mainLogo">SHUKLA<em>E-SHOPPING</em></span></div>
     <div class="liveClockText" style="font-size:12px;font-weight:700;color:#fff;background:rgba(0,0,0,.15);padding:3px 10px;border-radius:4px;width:100%;order:1;text-align:center"></div>
-    <div class="sbar"><input id="searchQ" placeholder="Search sofas, beds, decor..." onkeydown="if(event.key==='Enter')doSearch()"><button onclick="doSearch()">🔍</button></div>
+    <div class="sbar"><input id="searchQ" placeholder="Search products or seller store..." onkeydown="if(event.key==='Enter')doSearch()"><button onclick="doSearch()">🔍</button></div>
     <div class="navIcons">
       <div class="nicon" onclick="showPg('wishlist')"><span class="ni">♥</span>Wishlist<span class="nbadge" id="wbadge">0</span></div>
       <div class="nicon" onclick="showPg('cart')"><span class="ni">🛒</span>Cart<span class="nbadge" id="cbadge">0</span></div>
@@ -373,7 +373,7 @@ img{max-width:100%}
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:13px;flex-wrap:wrap;gap:8px">
       <div class="sectitle" id="ptitle" style="margin:0">Featured Products</div>
       <select id="sortSel" onchange="renderProds()" style="border:1px solid #ddd;padding:5px 9px;border-radius:5px;font-size:12px;background:#fff">
-        <option value="">Sort: Featured</option>
+        <option value="">Sort: Most Reviewed</option>
         <option value="low">Price: Low to High</option>
         <option value="high">Price: High to Low</option>
         <option value="disc">Best Discount</option>
@@ -517,6 +517,7 @@ img{max-width:100%}
         <div class="smitem" onclick="aTab('Sellers')">🏪 Sellers</div>
         <div class="smitem" onclick="aTab('Media')">🗂️ Media Storage</div>
         <div class="smitem" onclick="openAdminPassReset()">🔑 Reset Password</div>
+        <div class="smitem" onclick="aTab('Access')">🔐 Access &amp; Admins</div>
         <div class="smitem" onclick="aTab('Settings')">⚙️ Settings</div>
       </div>
     </div>
@@ -800,11 +801,11 @@ img{max-width:100%}
       <div><label>Role *</label><select id="em_role"><option value="">Select</option><option>Store Manager</option><option>Sales Associate</option><option>Customer Service</option><option>Warehouse</option><option>Delivery</option><option>Cashier</option></select></div>
     </div>
     <div class="fg">
-      <div><label>Email *</label><input id="em_email" type="email" placeholder="name@kharelfurniture.com.np"></div>
+      <div><label>Email *</label><input id="em_email" autocomplete="off" type="email" placeholder="name@kharelfurniture.com.np"></div>
       <div><label>Username *</label><input id="em_username" type="text" placeholder="e.g. sara.ahmed" autocomplete="off"></div>
     </div>
     <div class="fg">
-      <div><label>Password *</label><input id="em_pass" type="password" placeholder="Min 6 chars (edit: leave blank to keep)"></div>
+      <div><label>Password *</label><input id="em_pass" autocomplete="new-password" type="password" placeholder="Min 6 chars (edit: leave blank to keep)"></div>
       <div><label>Phone</label><input id="em_phone" placeholder="+977 98xx-xxxxxx"></div>
     </div>
     <div class="fg">
@@ -7771,6 +7772,452 @@ function payByCard(oid){
   };
   localStorage.removeItem('kf_contacts');
 })();
+</script>
+<script>
+// ═══════════════════════════════════════════════════════════════════
+//  UPGRADE: Most-reviewed + Top sellers, store search, extra admins,
+//  employee / seller access control, employee save fix
+//  (firestore.rules पनि सँगै publish गर्नुपर्छ)
+// ═══════════════════════════════════════════════════════════════════
+const EMP_PERMS={orders:'My Orders + Process Order',inventory:'Inventory (stock)',sales:'Sales Report (own)',dayend:'Day End',help:'Customer Help'};
+const EMP_ADMIN={a_products:['Products','Products (add / edit / delete)'],a_orders:['Orders','All Orders'],a_stock:['Stock','Stock'],a_report:['SalesReport','Full Sales Report'],a_customers:['Customers','Customers'],a_leaves:['Leaves','Approve Leave Requests'],a_flash:['FlashSale','Flash Sale'],a_offers:['Offers','Offers'],a_coupons:['Coupons','Coupons'],a_categories:['Categories','Categories']};
+const EMP_DEFAULT=Object.keys(EMP_PERMS);
+const SELLER_PERMS={products:'Products + Media',orders:'Orders',stock:'Stock',report:'Sales Report',messages:'Messages',customers:'Customers',employees:'Employees',flash:'Flash Sale',coupons:'Coupons',categories:'Categories'};
+const STAFF_PERMS={overview:'Overview (sales & earnings)',products:'Products + Media',orders:'Orders',stock:'Stock',report:'Sales Report',messages:'Messages',customers:'Customers',flash:'Flash Sale',coupons:'Coupons'};
+const TAB_PERM={Overview:'overview',Products:'products',Media:'products',Orders:'orders',Stock:'stock',SalesReport:'report',Messages:'messages',Customers:'customers',Employees:'employees',FlashSale:'flash',Coupons:'coupons',Categories:'categories'};
+
+let SUB_ADMIN='',EMP_ACCESS=[],STAFF_MODE=false,SELLER_STAFF=null,_permUnsub=null;
+const isOwnerUser=()=>!!(auth.currentUser&&auth.currentUser.uid===ADMIN_UID);
+isAdminUser=function(){const u=auth.currentUser;return !!(u&&(u.uid===ADMIN_UID||u.uid===SUB_ADMIN));};
+const staffCan=(...k)=>STAFF_MODE&&k.some(x=>EMP_ACCESS.includes(x));
+const sellerPermsOf=S=>Array.isArray(S&&S.perms)?S.perms:Object.keys(SELLER_PERMS);
+const _checks=(map,sel,cls)=>Object.entries(map).map(([k,l])=>`<label style="display:inline-flex;gap:5px;align-items:center;margin:0 12px 6px 0;font-size:12px"><input type="checkbox" class="${cls}" value="${k}" ${sel.includes(k)?'checked':''}> ${Array.isArray(l)?l[1]:l}</label>`).join('');
+const _picked=(root,cls)=>[...root.querySelectorAll('.'+cls+':checked')].map(c=>c.value);
+
+// ───────────── MOST REVIEWED + TOP SELLERS + STORE SEARCH ─────────────
+let SELLER_RANK={},_rankSaved='';
+const realRev=p=>(productReviews[p.id]||[]).length;
+const storeId=p=>p.sellerId||'admin';
+function storeList(){
+  const m={};
+  PRODS.filter(prodLive).forEach(p=>{
+    const id=storeId(p);
+    const s=m[id]=m[id]||{id,name:id==='admin'?siteName():(p.sellerName||'Seller'),count:0,reviews:0,sold:SELLER_RANK[id]||0};
+    s.count++;s.reviews+=realRev(p);
+  });
+  return Object.values(m).sort((a,b)=>b.sold-a.sold||b.reviews-a.reviews||b.count-a.count);
+}
+getProds=function(){
+  const q=byId('searchQ').value.toLowerCase().trim();
+  let p=PRODS.filter(x=>prodLive(x)&&(currCat==='all'||x.cat===currCat));
+  if(activeSellerFilter)p=p.filter(x=>storeId(x)===activeSellerFilter);
+  if(q){
+    const hit=new Set(storeList().filter(s=>s.name.toLowerCase().includes(q)).map(s=>s.id));
+    p=p.filter(x=>x.name.toLowerCase().includes(q)||x.cat.toLowerCase().includes(q)||(x.desc||'').toLowerCase().includes(q)||hit.has(storeId(x)));
+  }
+  const s=byId('sortSel').value;
+  if(s==='low')return p.sort((a,b)=>a.price-b.price);
+  if(s==='high')return p.sort((a,b)=>b.price-a.price);
+  if(s==='disc')return p.sort((a,b)=>b.discount-a.discount);
+  if(s==='rate')return p.sort((a,b)=>b.rating-a.rating);
+  // default: सबैभन्दा धेरै review भएको माथि, त्यसपछि top seller
+  return p.sort((a,b)=>realRev(b)-realRev(a)||(b.reviews||0)-(a.reviews||0)||(SELLER_RANK[storeId(b)]||0)-(SELLER_RANK[storeId(a)]||0)||b.rating-a.rating);
+};
+function renderStoreStrip(){
+  const g=byId('pgrid');if(!g)return;
+  let box=byId('storeStrip');
+  if(!box){box=document.createElement('div');box.id='storeStrip';g.parentNode.insertBefore(box,g);}
+  const q=byId('searchQ').value.toLowerCase().trim();
+  let list=storeList(),title='🏆 Top Sellers';
+  if(activeSellerFilter){
+    const s=list.find(x=>x.id===activeSellerFilter);
+    box.innerHTML=s?`<div style="background:#e8eaf6;border-radius:8px;padding:12px 14px;margin-bottom:12px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><b>🏪 ${_esc(s.name)} · ${s.count} products</b><button class="btn gray sm" onclick="setSellerFilter(null,'')">✕ All stores</button></div>`:'';
+    return;
+  }
+  if(q){list=list.filter(s=>s.name.toLowerCase().includes(q));title='🏪 Seller stores';}
+  else if(currCat!=='all')list=[];
+  list=list.slice(0,8);
+  box.innerHTML=list.length?`<div style="font-weight:700;margin-bottom:8px">${title}</div><div style="display:flex;gap:10px;overflow-x:auto;padding-bottom:10px;margin-bottom:8px">${list.map((s,i)=>`<div onclick="openStore(this.dataset.id)" data-id="${_esc(s.id)}" style="flex:0 0 auto;min-width:150px;background:#fff;border:1px solid #eee;border-radius:9px;padding:10px 12px;cursor:pointer"><div style="font-weight:700;font-size:13px">${!q&&i<3?['🥇','🥈','🥉'][i]:'🏪'} ${_esc(s.name)}</div><div style="font-size:11px;color:#777">${s.count} products · ${s.reviews} reviews</div><div style="font-size:11px;color:#1a237e;margin-top:3px">Visit store →</div></div>`).join('')}</div>`:'';
+}
+function openStore(id){
+  const s=storeList().find(x=>x.id===id);if(!s)return;
+  byId('searchQ').value='';currCat='all';setCT('all');byId('ptitle').textContent=s.name;
+  setSellerFilter(s.id,s.name);
+}
+const _renderProdsU=renderProds;
+renderProds=function(){
+  _renderProdsU();
+  document.querySelectorAll('#pgrid .pcard').forEach(c=>{
+    const m=(c.querySelector('.pimg').getAttribute('onclick')||'').match(/openDetail\((\d+)\)/);if(!m)return;
+    const p=PRODS.find(x=>String(x.id)===m[1]),el=c.querySelector('.pstars span');
+    if(p&&el)el.textContent='('+((p.reviews||0)+realRev(p))+')';
+  });
+  renderStoreStrip();
+};
+const _doSearchU=doSearch;
+doSearch=function(){if(activeSellerFilter)setSellerFilter(null,'');_doSearchU();};
+const _revMergeU=_revMerge;
+_revMerge=function(){_revMergeU();if(byId('pg-home')&&byId('pg-home').classList.contains('on'))renderProds();};
+db.collection('settings').doc('sellerRank').onSnapshot(d=>{SELLER_RANK=(d.exists&&d.data().units)||{};renderProds();},e=>console.error(e));
+// Admin login हुँदा: कुन store ले कति unit बेच्यो (order को निजी जानकारी होइन, गन्ती मात्र)
+setInterval(()=>{
+  if(!isAdminUser()||STAFF_MODE||!ORDERS.length||!PRODS.length)return;
+  const units={};
+  ORDERS.filter(o=>o.status!=='Cancelled').forEach(o=>(o.items||[]).forEach(i=>{const p=PRODS.find(x=>x.id==i.pid);if(p)units[storeId(p)]=(units[storeId(p)]||0)+(+i.qty||0);}));
+  const j=JSON.stringify(units);if(j===_rankSaved)return;_rankSaved=j;
+  db.collection('settings').doc('sellerRank').set({units}).catch(e=>console.error(e));
+},10000);
+
+// ───────────── EXTRA ADMIN LOGIN ─────────────
+const _doAdminLoginU=doAdminLogin;
+doAdminLogin=async function(){
+  const em=gv('aEmail').toLowerCase(),pw=byId('aPass').value;
+  byId('aErr').classList.add('hidden');
+  const email=(ADMIN.username&&em===ADMIN.username.toLowerCase())?ADMIN.email:em;
+  try{
+    const c=await auth.signInWithEmailAndPassword(email,pw);
+    SUB_ADMIN='';let name=ADMIN.name;
+    if(c.user.uid!==ADMIN_UID){
+      const d=await db.collection('admins').doc(c.user.uid).get();
+      if(!d.exists||d.data().active===false){await auth.signOut();se('aErr','❌ Not an admin account');return;}
+      SUB_ADMIN=c.user.uid;name=d.data().name||'Admin';
+    }
+    endStaffMode();loggedAdmin=true;
+    byId('adminWelcome').textContent='👤 '+name;
+    syncTopBar();showPg('admin');aTab('Overview');
+    window._startL&&window._startL();
+  }catch(e){se('aErr','❌ Invalid email/username or password');}
+};
+confirmPwGate=function(){
+  const pw=byId('pwGateInput').value,email=(auth.currentUser&&auth.currentUser.email)||ADMIN.email;
+  auth.signInWithEmailAndPassword(email,pw).then(()=>{const cb=pwGateCallback;pwGateCallback=null;cm('mPwGate');if(cb)cb();}).catch(()=>se('pwGateErr','❌ Incorrect admin password'));
+};
+const _saveAdminCredsU=saveAdminCreds;
+saveAdminCreds=function(){if(!isOwnerUser()){toast('⚠️ Only the main admin can change these');return;}_saveAdminCredsU();};
+
+// ───────────── ACCESS & ADMINS TAB (admin) ─────────────
+async function renderAccess(){
+  const el=byId('adminDash');if(!el||curATab!=='Access')return;
+  el.innerHTML='<div class="dtitle">🔐 Access &amp; Admins</div><div>Loading…</div>';
+  let admins=[],access={},err='';
+  try{
+    (await db.collection('empUids').get()).docs.forEach(d=>access[d.id]=d.data());
+    if(isOwnerUser())admins=(await db.collection('admins').get()).docs.map(d=>({uid:d.id,...d.data()}));
+  }catch(e){err='⚠️ Could not load. Publish the new firestore.rules first ('+(e.code||e.message)+')';}
+  if(curATab!=='Access')return;
+  const box=(t,b)=>`<div class="panel" style="padding:14px"><div style="font-weight:700;margin-bottom:10px">${t}</div>${b}</div>`;
+  const adminBox=isOwnerUser()?box('👑 Admin accounts',
+    admins.map(a=>`<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid #eee;gap:8px"><span><b>${_esc(a.name)}</b> · ${_esc(a.email)}</span><button class="btn red sm" onclick="removeAdmin('${_esc(a.uid)}')">Remove</button></div>`).join('')+
+    `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><input id="na_name" class="inpf" placeholder="Name" style="max-width:180px"><input id="na_email" class="inpf" type="email" autocomplete="off" placeholder="Email" style="max-width:240px"><input id="na_pass" class="inpf" type="password" autocomplete="new-password" placeholder="Password (min 6)" style="max-width:180px"><button class="btn green" onclick="createAdmin()">+ Create admin</button></div><div style="font-size:11px;color:#888;margin-top:6px">A new admin can do everything except add or remove admins and change the main admin login.</div>`):'';
+  const emps=EMPS.map(e=>{
+    const a=access[e.uid],perms=(a&&a.perms)||e.perms||EMP_DEFAULT;
+    return `<div data-emp="${_esc(e.id)}" style="padding:10px 0;border-bottom:1px solid #eee"><b>${_esc(e.name)}</b> <span style="color:#777;font-size:12px">${_esc(e.role)}</span>${e.uid?`
+      <div style="font-size:11px;color:#888;margin:6px 0 3px">Employee dashboard</div>${_checks(EMP_PERMS,perms,'pe')}
+      <div style="font-size:11px;color:#888;margin:4px 0 3px">Extra admin tools</div>${_checks(EMP_ADMIN,perms,'pe')}
+      <div><button class="btn blue sm" onclick="saveEmpAccess('${_esc(e.id)}')">Save access</button></div>`:'<div style="font-size:12px;color:#c62828">No login account yet. Edit this employee and set a password first.</div>'}</div>`;}).join('')||'No employees.';
+  const sellers=SELLERS.map(s=>`<div data-sel="${_esc(s.id)}" style="padding:10px 0;border-bottom:1px solid #eee"><b>${_esc(s.name)}</b> <span style="color:#777;font-size:12px">${_esc(s.email)} · ${_esc(s.status)}</span><div style="margin-top:6px">${_checks(SELLER_PERMS,sellerPermsOf(s),'ps')}</div><button class="btn blue sm" onclick="saveSellerAccess('${_esc(s.id)}')">Save access</button></div>`).join('')||'No sellers.';
+  el.innerHTML=`<div class="dtitle">🔐 Access &amp; Admins</div>${err?`<div style="color:#c62828;margin-bottom:10px">${_esc(err)}</div>`:''}${adminBox}${box('👷 Employee access',emps)}${box('🏪 Seller access',sellers)}`;
+}
+async function createAdmin(){
+  const name=gv('na_name'),email=gv('na_email').toLowerCase(),pass=byId('na_pass').value;
+  if(!isOwnerUser())return;
+  if(!name||!email.includes('@')||pass.length<6){toast('⚠️ Name, valid email and 6+ character password required');return;}
+  try{
+    const uid=await _empAuthCreate(email,pass);
+    if(!uid){toast('⚠️ This email already has an account with a different password');return;}
+    await db.collection('admins').doc(uid).set({name,email,active:true,createdAt:new Date().toISOString()});
+    toast('✅ Admin created');renderAccess();
+  }catch(e){toast('⚠️ Failed: '+(e.code||e.message));}
+}
+function removeAdmin(uid){
+  if(!confirm('Remove this admin?'))return;
+  db.collection('admins').doc(uid).delete().then(()=>{toast('🗑️ Admin removed');renderAccess();}).catch(e=>toast('⚠️ '+e.code));
+}
+async function saveEmpAccess(id){
+  const e=EMPS.find(x=>x.id===id),row=[...document.querySelectorAll('[data-emp]')].find(x=>x.dataset.emp===id);if(!e||!e.uid||!row)return;
+  const perms=_picked(row,'pe');
+  try{
+    await db.collection('empUids').doc(e.uid).set({id:e.id,email:e.email,perms,active:e.status!=='Resigned'},{merge:true});
+    await db.collection('employees').doc(e.id).set({perms},{merge:true});
+    e.perms=perms;toast('✅ Access saved for '+e.name);
+  }catch(x){toast('⚠️ Save failed: '+x.code);}
+}
+function saveSellerAccess(id){
+  const s=SELLERS.find(x=>x.id===id),row=[...document.querySelectorAll('[data-sel]')].find(x=>x.dataset.sel===id);if(!s||!row)return;
+  const perms=_picked(row,'ps');
+  db.collection('sellers').doc(id).update({perms}).then(()=>{s.perms=perms;toast('✅ Access saved for '+s.name);}).catch(e=>toast('⚠️ Save failed: '+e.code));
+}
+
+// ───────────── EMPLOYEE: admin tools (only what was allowed) ─────────────
+const allowedAdminTabs=()=>Object.entries(EMP_ADMIN).filter(([k])=>EMP_ACCESS.includes(k)).map(([,v])=>v[0]);
+const _tabOf=el=>((el.getAttribute('onclick')||'').match(/Tab\('([A-Za-z]+)'\)/)||[])[1];
+function openStaffTools(){
+  const tabs=allowedAdminTabs();if(!tabs.length)return;
+  STAFF_MODE=true;loggedAdmin=true;
+  document.querySelectorAll('#adminSide .smitem').forEach(el=>el.style.display=tabs.includes(_tabOf(el))?'':'none');
+  byId('adminWelcome').textContent='👷 '+loggedEmp.name;
+  showPg('admin');aTab(tabs[0]);
+  listenCustsRealtime();
+}
+function endStaffMode(){
+  if(!STAFF_MODE)return;
+  STAFF_MODE=false;loggedAdmin=null;
+  document.querySelectorAll('#adminSide .smitem').forEach(el=>el.style.display='');
+  byId('adminDash').innerHTML='';
+}
+const _renderAdminU=renderAdmin;
+renderAdmin=function(tab){
+  if(STAFF_MODE&&!allowedAdminTabs().includes(tab))return;
+  if(tab==='Access'){renderAccess();return;}
+  _renderAdminU(tab);
+};
+const _aTabU=aTab;
+aTab=function(tab){if(STAFF_MODE&&!allowedAdminTabs().includes(tab))return;_aTabU(tab);};
+const _notifTickU=notifTick;
+notifTick=function(f){if(!STAFF_MODE)_notifTickU(f);};
+const _passResetU=openAdminPassReset;
+openAdminPassReset=function(){if(!STAFF_MODE)_passResetU();};
+const _logoutAdminU=logoutAdmin,_logoutAdminFullU=logoutAdminFull;
+logoutAdmin=function(){if(STAFF_MODE){endStaffMode();showPg('employee');return;}SUB_ADMIN='';_logoutAdminU();};
+logoutAdminFull=function(){if(STAFF_MODE){endStaffMode();showPg('employee');return;}SUB_ADMIN='';_logoutAdminFullU();};
+const _syncTopBarU=syncTopBar;
+syncTopBar=function(){
+  _syncTopBarU();
+  const ab=byId('topAdminBtn');if(ab&&STAFF_MODE){ab.textContent='⚙️ Admin';ab.onclick=openAdminLogin;}
+};
+const _listenCustsU=listenCustsRealtime;
+listenCustsRealtime=function(){
+  if(!staffCan('a_customers')){_listenCustsU();return;}
+  if(window._custUnsub)window._custUnsub();
+  window._custUnsub=db.collection('customers').onSnapshot(sn=>{CUSTS=sn.docs.map(d=>d.data());if(STAFF_MODE&&curATab==='Customers'&&!_typing())renderAdmin('Customers');},e=>console.error(e));
+};
+
+const EMP_TAB={Orders:'orders',Process:'orders',Inventory:'inventory',Sales:'sales',DayEnd:'dayend',Help:'help'};
+const empTabOk=t=>!EMP_TAB[t]||EMP_ACCESS.includes(EMP_TAB[t]);
+function applyEmpAccess(){
+  const side=byId('empSide');
+  side.querySelectorAll('.smitem').forEach(el=>{const t=_tabOf(el);if(t)el.style.display=empTabOk(t)?'':'none';});
+  let b=byId('empTools');
+  if(!b){b=document.createElement('div');b.id='empTools';b.className='smitem';b.textContent='🛠️ Admin Tools';b.onclick=openStaffTools;side.appendChild(b);}
+  b.style.display=allowedAdminTabs().length?'':'none';
+}
+const _eTabU=eTab;
+eTab=function(tab){
+  if(!empTabOk(tab))tab='Schedule';
+  _eTabU(tab);
+};
+doEmpLogin=async function(){
+  const em=gv('eEmail').toLowerCase().trim(),pw=byId('ePass').value;
+  byId('eErr').classList.add('hidden');
+  if(!em||!pw){se('eErr','❌ Enter email/username and password');return;}
+  try{
+    let email=em;
+    if(!em.includes('@')){const d=await db.collection('empLogins').doc(em).get();if(!d.exists)throw {code:'bad'};email=d.data().email;}
+    const uid=(await auth.signInWithEmailAndPassword(email,pw)).user.uid;
+    const acc=await db.collection('empUids').doc(uid).get();
+    if(!acc.exists){await sellerStaffLogin(uid);return;}
+    if(acc.data().active===false){await auth.signOut();se('eErr','❌ This account is no longer active');return;}
+    const qs=await db.collection('employees').where('email','==',email).get();
+    const emp=qs.docs.map(d=>d.data())[0];
+    if(!emp||emp.status==='Resigned'){await auth.signOut();se('eErr','❌ This account is no longer active');return;}
+    EMP_ACCESS=acc.data().perms||EMP_DEFAULT;loggedEmp=emp;
+    const i=EMPS.findIndex(x=>x.id===emp.id);if(i>-1)EMPS[i]=emp;else EMPS.push(emp);
+    listenOrdersRealtime();listenLeavesRealtime();listenDayEndRealtime();
+    syncTopBar();
+    const av=byId('empAvEl');
+    if(emp.img)av.innerHTML=`<img src="${emp.img}" style="width:52px;height:52px;object-fit:cover;border-radius:50%">`;
+    else av.textContent=emp.name.split(' ').map(w=>w[0]).join('');
+    byId('empName2').textContent=emp.name;byId('empRole2').textContent=emp.role;
+    applyEmpAccess();showPg('employee');eTab('Orders');
+    if(_permUnsub)_permUnsub();
+    _permUnsub=db.collection('empUids').doc(uid).onSnapshot(d=>{
+      if(!loggedEmp)return;
+      if(!d.exists||d.data().active===false){logoutEmpFull();return;}
+      EMP_ACCESS=d.data().perms||EMP_DEFAULT;applyEmpAccess();
+      if(STAFF_MODE){const t=allowedAdminTabs();if(!t.includes(curATab)){endStaffMode();showPg('employee');eTab('Schedule');}}
+    },e=>console.error(e));
+  }catch(e){
+    se('eErr',e&&e.code==='permission-denied'?'❌ Account not activated yet. Ask your admin / seller.':'❌ Invalid email/username or password');
+  }
+};
+function _endEmp(){if(_permUnsub){_permUnsub();_permUnsub=null;}endStaffMode();EMP_ACCESS=[];}
+const _logoutEmpU=logoutEmp,_logoutEmpFullU=logoutEmpFull;
+logoutEmp=function(){_endEmp();_logoutEmpU();};
+logoutEmpFull=function(){_endEmp();_logoutEmpFullU();};
+
+// ───────────── SELLER: admin-controlled sections + seller's own staff logins ─────────────
+function sellerAllowed(tab){
+  const S=curSeller();if(!S||!SELLER_CTX)return false;
+  if(SELLER_CTX.byAdmin)return true;
+  const k=TAB_PERM[tab];
+  if(SELLER_STAFF)return !!k&&SELLER_STAFF.perms.includes(k)&&(k==='overview'||sellerPermsOf(S).includes(k));
+  return !k||k==='overview'||sellerPermsOf(S).includes(k);
+}
+const _renderSellerTabU=renderSellerTab;
+renderSellerTab=function(){
+  if(!curSeller())return;
+  if(!sellerAllowed(curSTab))curSTab=_S_TABS.map(t=>t[0]).find(sellerAllowed)||'Overview';
+  _renderSellerTabU();
+  document.querySelectorAll('#sellerSide .smitem').forEach(el=>{const m=(el.getAttribute('onclick')||'').match(/sTab\('(\w+)'\)/);if(m&&!sellerAllowed(m[1]))el.style.display='none';});
+  if(!sellerAllowed(curSTab))byId('sellerDash').innerHTML='<div class="panel" style="padding:24px">No sections have been allowed for this account yet.</div>';
+};
+const _startInboxU=startInbox;
+startInbox=function(){if(sellerAllowed('Messages'))_startInboxU();};
+
+async function sellerStaffLogin(uid){
+  const d=await db.collection('sellerStaff').doc(uid).get();
+  if(!d.exists||d.data().active===false){await auth.signOut();se('eErr','❌ This account has no access');return;}
+  const a=d.data();
+  SELLER_STAFF=a;
+  loggedSeller={id:a.sellerId,name:a.sellerName,status:'Approved',commission:a.commission,cats:a.cats||[],perms:a.sellerPerms,employees:[]};
+  SELLERS=[loggedSeller];SELLER_CTX={id:a.sellerId,byAdmin:false};curSTab='Overview';
+  listenOrdersRealtime();
+  showPg('seller');renderSellerTab();
+}
+const _listenSellersU=listenSellersRealtime;
+listenSellersRealtime=function(){if(SELLER_STAFF){SELLERS=[loggedSeller];return;}_listenSellersU();};
+const _ordersQueryU=ordersQuery;
+ordersQuery=function(){
+  if(SELLER_STAFF){
+    if(!['overview','orders','report','customers','stock'].some(k=>SELLER_STAFF.perms.includes(k)))return null;
+    return db.collection('orders').where('sellerIds','array-contains',SELLER_STAFF.sellerId);
+  }
+  return _ordersQueryU();
+};
+const _sellerLogoutU=sellerLogout;
+sellerLogout=function(){SELLER_STAFF=null;_sellerLogoutU();};
+const _saveSellerU=saveSeller,_saveSellersU=saveSellers;
+saveSeller=function(S){if(!SELLER_STAFF)_saveSellerU(S);};
+saveSellers=function(){if(!SELLER_STAFF)_saveSellersU();};
+const _editAmtU=editOrderAmount;
+editOrderAmount=function(o,r){if(SELLER_STAFF){toast('⚠️ Only the seller can change the amount');return;}_editAmtU(o,r);};
+
+// stock: staff को लागि सही query र अनुमति
+_stockBy=function(){
+  if(STAFF_MODE||(SELLER_STAFF&&!isAdminUser()))return 'Staff '+(STAFF_MODE?loggedEmp.name:SELLER_STAFF.name);
+  if(isAdminUser())return 'Admin';
+  const S=curSeller();return S?'Seller '+S.name:'Staff';
+};
+startStockLogs=function(){
+  const u=auth.currentUser;if(!u)return;
+  const all=isAdminUser()||staffCan('a_stock','a_products'),sid=all?'':(loggedSeller?loggedSeller.id:u.uid);
+  const key=u.uid+':'+sid;if(_slKey===key)return;
+  if(_slUnsub){_slUnsub();_slUnsub=null;}
+  _slKey=key;STOCKLOGS=[];
+  const q=all?db.collection('stockLogs'):db.collection('stockLogs').where('sellerId','==',sid);
+  _slUnsub=q.onSnapshot(sn=>{STOCKLOGS=sn.docs.map(d=>d.data());_stockRefresh();},e=>{console.error('stockLogs',e);toast('⚠️ Stock logs failed to load — publish the Firestore rules');});
+};
+const _canStockU=_canStock;
+_canStock=function(p){return !!p&&(staffCan('a_stock','a_products')||_canStockU(p));};
+saveCoupons=function(){
+  localStorage.setItem('kf_coupons',JSON.stringify(COUPONS));
+  if(!auth.currentUser)return;
+  const all=isAdminUser()||staffCan('a_coupons');
+  COUPONS.forEach(c=>{
+    if(!(all||(loggedSeller&&c.sellerId===loggedSeller.id)))return;
+    const o={...c};delete o.usedBy;const j=JSON.stringify(o);
+    if(_cpSynced[c.id]!==j){_cpSynced[c.id]=j;db.collection('coupons').doc(c.id).set(o).catch(()=>toast('⚠️ Coupon save failed'));}
+  });
+  Object.keys(_cpSynced).forEach(id=>{if(!COUPONS.find(c=>c.id===id)){delete _cpSynced[id];db.collection('coupons').doc(id).delete().catch(()=>{});}});
+};
+
+// seller dashboard → Employees: login + access
+const _sEmployeesU=sEmployees;
+sEmployees=function(S){
+  const L=S.employees||[];
+  return _sEmployeesU(S)+(L.length?`<div class="panel" style="padding:14px"><div style="font-weight:700;margin-bottom:8px">🔐 Login &amp; access</div>${L.map(e=>`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid #eee"><span>${_esc(e.name)} <span style="font-size:11px;color:${e.uid?'#2e7d32':'#999'}">${e.uid?'✅ can log in':'no login'}</span></span><button class="btn blue sm" onclick="openStaffAccess('${_esc(e.id)}')">Set access</button></div>`).join('')}<div style="font-size:11px;color:#888;margin-top:8px">Your staff log in from the store's "Employee" button using their email.</div></div>`:'');
+};
+function openStaffAccess(id){
+  const S=curSeller(),e=S&&(S.employees||[]).find(x=>x.id===id);if(!e)return;
+  let d=byId('mStaff');
+  if(!d){d=document.createElement('div');d.id='mStaff';d.className='overlay hidden';document.body.appendChild(d);}
+  const can=Object.fromEntries(Object.entries(STAFF_PERMS).filter(([k])=>k==='overview'||sellerPermsOf(S).includes(k)));
+  d.innerHTML=`<div class="modal" style="max-width:460px"><button class="mclose" onclick="cm('mStaff')">×</button><h3 style="margin-bottom:10px">🔐 ${_esc(e.name)}</h3>
+   <div class="mfield"><label>Login email</label><input id="sa_email" type="email" autocomplete="off" value="${_esc(e.uid?e.loginEmail:e.email)}" ${e.uid?'readonly':''}></div>
+   ${e.uid?'<button class="btn gray sm" onclick="staffResetMail()">✉️ Send password reset email</button>':'<div class="mfield"><label>Password (min 6)</label><input id="sa_pass" type="password" autocomplete="new-password"></div>'}
+   <div style="margin:12px 0">${_checks(can,e.perms||['orders'],'pf')}</div><div id="saErr" class="merr hidden"></div>
+   <button class="mbtn green" onclick="saveStaffAccess('${_esc(e.id)}')">Save</button>
+   ${e.uid?`<button class="mbtn outline" onclick="removeStaffAccess('${_esc(e.id)}')">Remove login</button>`:''}</div>`;
+  om('mStaff');
+}
+function staffResetMail(){auth.sendPasswordResetEmail(gv('sa_email')).then(()=>toast('✅ Reset link sent')).catch(e=>toast('⚠️ '+e.code));}
+async function saveStaffAccess(id){
+  const S=curSeller(),e=S&&(S.employees||[]).find(x=>x.id===id);if(!e)return;
+  const email=gv('sa_email').toLowerCase(),perms=_picked(byId('mStaff'),'pf');
+  try{
+    let uid=e.uid;
+    if(!uid){
+      const pw=byId('sa_pass').value;
+      if(!email.includes('@')||pw.length<6){se('saErr','Valid email and 6+ character password required');return;}
+      uid=await _empAuthCreate(email,pw);
+      if(!uid){se('saErr','This email already has an account with a different password. Use another email.');return;}
+    }
+    const active=!/inactive|resigned|left/i.test(e.status||'');
+    await db.collection('sellerStaff').doc(uid).set({sellerId:S.id,sellerName:S.name,commission:S.commission||10,cats:S.cats||[],sellerPerms:sellerPermsOf(S),name:e.name,email,perms,active});
+    Object.assign(e,{uid,loginEmail:email,perms});saveSeller(S);
+    cm('mStaff');toast('✅ Login and access saved');renderSellerTab();
+  }catch(x){se('saErr','Failed: '+(x.code||x.message));}
+}
+function removeStaffAccess(id){
+  const S=curSeller(),e=S&&(S.employees||[]).find(x=>x.id===id);if(!e||!e.uid||!confirm('Remove this login?'))return;
+  db.collection('sellerStaff').doc(e.uid).delete().then(()=>{delete e.uid;delete e.perms;delete e.loginEmail;saveSeller(S);cm('mStaff');renderSellerTab();}).catch(x=>toast('⚠️ '+x.code));
+}
+const _sEmpDelU=sEmpDel;
+sEmpDel=function(id){
+  const S=curSeller(),e=S&&(S.employees||[]).find(x=>x.id===id),uid=e&&e.uid;
+  _sEmpDelU(id);
+  if(uid&&!(S.employees||[]).some(x=>x.id===id))db.collection('sellerStaff').doc(uid).delete().catch(()=>{});
+};
+
+// ───────────── EMPLOYEE SAVE FIX ─────────────
+_empRegister=async function(emp,uid){
+  const b=db.batch();
+  b.set(db.collection('empUids').doc(uid),{id:emp.id,email:emp.email,active:emp.status!=='Resigned',...(emp.perms?{perms:emp.perms}:{})},{merge:true});
+  if(emp.username)b.set(db.collection('empLogins').doc(emp.username.toLowerCase()),{email:emp.email});
+  await b.commit();
+};
+const _saveEmpU=saveEmp;
+saveEmp=async function(){
+  const emp=EMPS.find(x=>x.id===editEmpId);
+  if(editEmpId==='ADMIN'||!emp){await _saveEmpU();return;}
+  const name=gv('em_name'),role=gv('em_role'),email=gv('em_email').toLowerCase().trim(),username=gv('em_username'),pass=byId('em_pass').value,joinDate=gv('em_join');
+  byId('mEmpErr').classList.add('hidden');
+  const fail=m=>se('mEmpErr',m);
+  if(!name)return fail('Name required');if(!role)return fail('Role required');
+  if(!email.includes('@'))return fail('Valid email required');
+  if(!username||/\s/.test(username))return fail('Username required (no spaces)');
+  if(pass&&pass.length<6)return fail('Password min 6 chars (leave blank to keep current)');
+  if(!joinDate)return fail('Joining date required');
+  if(EMPS.some(x=>x.id!==emp.id&&((x.email||'').toLowerCase()===email||(x.username||'').toLowerCase()===username.toLowerCase())))return fail('Email or username already in use');
+  const oldE=(emp.email||'').toLowerCase(),oldU=emp.username,oldUid=emp.uid,changed=email!==oldE;
+  const data={name,role,email,username,phone:gv('em_phone'),wa:gv('em_wa'),img:byId('em_img').value,joinDate,resignDate:gv('em_resign'),status:gv('em_resign')?'Resigned':'Active',
+    shiftType:gv('em_shiftType'),shiftStart:gv('em_shiftStart'),shiftEnd:gv('em_shiftEnd'),shiftFrom:gv('em_shiftFrom'),shiftTo:gv('em_shiftTo'),shiftDays:[...document.querySelectorAll('.shiftDay:checked')].map(c=>c.value),
+    salBase:+byId('em_salBase').value||0,salFood:+byId('em_salFood').value||0,salTrans:+byId('em_salTrans').value||0,salHouse:+byId('em_salHouse').value||0,salTotal:+byId('em_salTotal').value||0};
+  let note='✅ Employee updated!';
+  try{
+    if(oldUid&&changed&&!pass)return fail('To change the email, also type a new password for the new email.');
+    if(pass&&(!oldUid||changed)){
+      // account छैन वा नयाँ email: नयाँ login बनाउने (Cloud Function चाहिँदैन)
+      const uid=await _empAuthCreate(email,pass);
+      if(!uid)return fail('This email already has an account with a different password. Use another email.');
+      emp.uid=uid;delete emp.needsReset;
+    }else if(pass){
+      try{
+        await firebase.functions().httpsCallable('adminSetPassword')({email:oldE,password:pass,create:true});
+      }catch(x){
+        try{await auth.sendPasswordResetEmail(oldE);note='✅ Details saved. Password was NOT changed directly; a reset link was emailed to '+oldE;}
+        catch(y){note='✅ Details saved. Password was NOT changed (needs the adminSetPassword Cloud Function).';}
+      }
+    }
+    Object.assign(emp,data);delete emp.pass;
+    await db.collection('employees').doc(emp.id).set(emp);
+    if(emp.uid)await _empRegister(emp,emp.uid);
+    if(oldUid&&emp.uid!==oldUid)await db.collection('empUids').doc(oldUid).delete();
+    if(oldU&&oldU.toLowerCase()!==username.toLowerCase())db.collection('empLogins').doc(oldU.toLowerCase()).delete().catch(()=>{});
+  }catch(e){return fail('Failed: '+(e.code||e.message));}
+  toast(note);cm('mEmp');renderAdmin(empModalReturnTab);
+};
+renderProds();
 </script>
 </body>
 </html>
