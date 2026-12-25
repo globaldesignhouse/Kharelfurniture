@@ -1530,7 +1530,7 @@ function showPg(pgId){
   if(pgId==='account')renderAcct();
   window.scrollTo(0,0);
 }
-function goHome(){currCat='all';setCT('all');byId('ptitle').textContent='Featured Products';showPg('home');}
+function goHome(){byId('searchQ').value='';if(activeSellerFilter)setSellerFilter(null,'');currCat='all';setCT('all');byId('ptitle').textContent='Featured Products';showPg('home');}
 function filterCat(cat){
   currCat=cat;setCT(cat);
   byId('ptitle').textContent=cat==='all'?'All Products':cat+' Products';
@@ -7828,16 +7828,16 @@ function renderStoreStrip(){
   let box=byId('storeStrip');
   if(!box){box=document.createElement('div');box.id='storeStrip';g.parentNode.insertBefore(box,g);}
   const q=byId('searchQ').value.toLowerCase().trim();
-  let list=storeList(),title='🏆 Top Sellers';
+  let list=storeList();const title='🏪 Seller stores';
   if(activeSellerFilter){
     const s=list.find(x=>x.id===activeSellerFilter);
     box.innerHTML=s?`<div style="background:#e8eaf6;border-radius:8px;padding:12px 14px;margin-bottom:12px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><b>🏪 ${_esc(s.name)} · ${s.count} products</b><button class="btn gray sm" onclick="setSellerFilter(null,'')">✕ All stores</button></div>`:'';
     return;
   }
-  if(q){list=list.filter(s=>s.name.toLowerCase().includes(q));title='🏪 Seller stores';}
-  else if(currCat!=='all')list=[];
-  list=list.slice(0,8);
-  box.innerHTML=list.length?`<div style="font-weight:700;margin-bottom:8px">${title}</div><div style="display:flex;gap:10px;overflow-x:auto;padding-bottom:10px;margin-bottom:8px">${list.map((s,i)=>`<div onclick="openStore(this.dataset.id)" data-id="${_esc(s.id)}" style="flex:0 0 auto;min-width:150px;background:#fff;border:1px solid #eee;border-radius:9px;padding:10px 12px;cursor:pointer"><div style="font-weight:700;font-size:13px">${!q&&i<3?['🥇','🥈','🥉'][i]:'🏪'} ${_esc(s.name)}</div><div style="font-size:11px;color:#777">${s.count} products · ${s.reviews} reviews</div><div style="font-size:11px;color:#1a237e;margin-top:3px">Visit store →</div></div>`).join('')}</div>`:'';
+  // Seller stores sirf search karne ke baad; khali homepage par kuch nahi
+  list=q?list.filter(s=>s.name.toLowerCase().includes(q)):[];
+    list=list.slice(0,8);
+  box.innerHTML=list.length?`<div style="font-weight:700;margin-bottom:8px">${title}</div><div style="display:flex;gap:10px;overflow-x:auto;padding-bottom:10px;margin-bottom:8px">${list.map((s,i)=>`<div onclick="openStore(this.dataset.id)" data-id="${_esc(s.id)}" style="flex:0 0 auto;min-width:150px;background:#fff;border:1px solid #eee;border-radius:9px;padding:10px 12px;cursor:pointer"><div style="font-weight:700;font-size:13px">🏪 ${_esc(s.name)}</div><div style="font-size:11px;color:#777">${s.count} products · ${s.reviews} reviews</div><div style="font-size:11px;color:#1a237e;margin-top:3px">Visit store →</div></div>`).join('')}</div>`:'';
 }
 function openStore(id){
   const s=storeList().find(x=>x.id===id);if(!s)return;
