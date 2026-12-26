@@ -4802,7 +4802,7 @@ function submitContact(){
   const v=id=>((document.getElementById(id)||{}).value||'').trim();
   const name=v('ctName'),email=v('ctMail'),subject=v('ctSubject'),message=v('ctMsg');
   if(!name||!email||!subject||!message){toast('Fill all fields!');return;}
-  if(name.length>60||email.length>120||subject.length>120||message.length>2000){toast('Text धेरै लामो भयो');return;}
+  if(name.length>60||email.length>120||subject.length>120||message.length>2000){toast('The text is too long. Please shorten it and try again.');return;}
   const u=auth.currentUser;if(!u){toast('Please try again in a moment');return;}
   db.collection('contactMessages').add({name,email,subject,message,date:new Date().toLocaleDateString(),uid:u.uid,ts:Date.now()})
     .then(()=>{document.getElementById('mContact').style.display='none';document.getElementById('ctMsg').value='';toast('Message sent!');})
@@ -8053,7 +8053,7 @@ function payByCard(oid){
     if(from===to)return {to};
     if(isVoid(from))return {err:'⚠️ '+from+' order feri kholna mildaina'};
     if(from==='Delivered'&&to==='Cancelled')to='Returned';
-    if(to==='Returned')return from==='Delivered'?{to}:{err:'⚠️ Returned sirf Delivered ke baad hota hai'};
+    if(to==='Returned')return from==='Delivered'?{to}:{err:'⚠️ An order can be marked Returned only after it has been Delivered.'};
     if(!admin()&&to!=='Cancelled'&&ORDER_STEPS.indexOf(to)<ORDER_STEPS.indexOf(from))return {err:'⚠️ Pachadi farkauna Admin le matra milchha'};
     return {to};
   };
@@ -8738,7 +8738,7 @@ renderProds();
       ${returnInfo(o)}
       ${items}
       <div style="margin-top:8px;line-height:1.7">
-        <div><b>Total:</b> ${money(o.total)}${o.amtEdited?` <span style="color:#e65100;font-size:11px">(updated, pehle ${money(o.origTotal)})</span>`:''}</div>
+        <div><b>Total:</b> ${money(o.total)}${o.amtEdited?` <span style="color:#e65100;font-size:11px">(updated, previously ${money(o.origTotal)})</span>`:''}</div>
         <div><b>Payment:</b> ${_esc(o.pay)} · <b>${_esc(o.payStatus||'Pending')}</b></div>
         <div><b>Delivery:</b> ${_esc(o.delivery||'')} — ${_esc(o.address)}</div>
       </div>
@@ -8757,7 +8757,7 @@ renderProds();
     const list=mine();
     el.innerHTML=`<div class="panel" style="padding:16px;margin-top:14px">
       <div style="font-weight:700;font-size:15px;margin-bottom:10px">📦 My Orders (${list.length})</div>
-      ${list.length?list.map(card).join(''):'<div style="color:#999;text-align:center;padding:16px">Abhi koi order nahi hai.</div>'}</div>`;
+      ${list.length?list.map(card).join(''):'<div style="color:#999;text-align:center;padding:16px">No orders yet.</div>'}</div>`;
   }
 
   function announce(){
@@ -8843,7 +8843,7 @@ invoicePDFBlob=async function(oid){
       const r=await fetch(img.src);if(!r.ok)throw new Error(r.status);
       const b=await r.blob();
       img.src=await new Promise((ok,no)=>{const f=new FileReader();f.onload=()=>ok(f.result);f.onerror=no;f.readAsDataURL(b);});
-    }catch(e){console.warn('Invoice image load failed',e);toast('⚠️ QR/logo load nahi hua — internet check karein');}
+    }catch(e){console.warn('Invoice image load failed',e);toast('⚠️ Unable to load the QR code/logo. Please check your internet connection.');}
   }));
   return html2pdf().set({margin:0,filename:'Invoice-'+oid+'.pdf',image:{type:'jpeg',quality:0.98},
     html2canvas:{scale:2,useCORS:true,scrollX:0,scrollY:0},jsPDF:{unit:'pt',format:'letter'},pagebreak:{mode:['css','legacy']}})
@@ -8854,35 +8854,36 @@ invoicePDFBlob=async function(oid){
 // ═══════════ CUSTOMER: Return request (sirf Delivered order) ═══════════
 function custReturnOrder(oid){
   const o=ORDERS.find(x=>x.id===oid);
-  if(!o||o.status!=='Delivered'){toast('⚠️ Return sirf Delivered order ka ho sakta hai');return;}
-  if(o.cancelReq){toast('Request pehle se pending hai');return;}
+  if(!o||o.status!=='Delivered'){toast('⚠️ Returns are available only for delivered orders.');return;}
+  if(o.cancelReq){toast('A request is already pending.');return;}
   openTextInput('↩️ Return order '+oid,'Return ka reason (e.g. item damaged)','',reason=>{
     const r=String(reason||'').trim();
-    if(!r){toast('⚠️ Reason likhna zaroori hai');return;}
+    if(!r){toast('⚠️ Please enter a reason.');return;}
     const req='Return: '+r.slice(0,200);
     db.collection('orders').doc(oid).update({cancelReq:req}).then(()=>{
-      o.cancelReq=req;toast('✅ Return request store ko bhej di gayi');refreshOrdersView();
-    }).catch(e=>{console.error(e);toast('⚠️ Return request nahi gayi — store se contact karein');});
+      o.cancelReq=req;toast('✅ Your return request has been sent to the store.');refreshOrdersView();
+    }).catch(e=>{console.error(e);toast('⚠️ Unable to send your return request. Please contact the store.');});
   });
 }
 </script>
 <script>
 // ═══════════ CANCEL / RETURN REQUEST + REFUND (admin ya seller) ═══════════
 const REFUND_OPTIONS=[
-  [100,'100% — koi damage nahi / galat item bheja'],
-  [50,'50% — thoda damage'],
-  [20,'20% — kaafi damage'],
-  [10,'10% — bahut zyada damage'],
-  [5,'5% — lagbhag kharab']
+  [100,'100% — No damage / wrong item sent'],
+  [50,'50% — Minor damage'],
+  [20,'20% — Significant damage'],
+  [10,'10% — Severe damage'],
+  [5,'5% — Almost completely damaged']
 ];
 const refundMoney=n=>SETTINGS.currencySymbol+' '+(+n||0).toLocaleString();
+const refundLabel=p=>REFUND_OPTIONS.some(x=>x[0]===+p)?(+p)+'%':'Manual';
 function refundCalc(total,pct,charge){return Math.max(0,Math.round((+total||0)*pct/100)-(+charge||0));}
 
 // customer aur staff dono ko dikhne wali jaankari
 function returnInfo(o){
   const box=(c,t)=>`<div style="margin:6px 0;padding:8px;border-radius:8px;font-size:12px;background:${c}">${t}</div>`;
-  if(o.refundPct!=null)return box('#e8f5e9',`💰 Refund ${+o.refundPct}% = ${refundMoney(Math.round(o.total*o.refundPct/100))}<br>🚚 Courier charge: − ${refundMoney(o.returnCharge)}<br><b>Refund amount: ${refundMoney(o.refundAmt)}</b> (${_esc(o.payStatus||'')})`);
-  if(o.returnState==='Approved')return box('#e3f2fd','✅ Return accept ho gaya. Item wapas bhejiye; check karne ke baad refund tay hoga.');
+  if(o.refundPct!=null)return box('#e8f5e9',`💰 Refund ${refundLabel(o.refundPct)} = ${refundMoney(Math.round(o.total*o.refundPct/100))}<br>🚚 Courier charge: − ${refundMoney(o.returnCharge)}<br><b>Refund amount: ${refundMoney(o.refundAmt)}</b> (${_esc(o.payStatus||'')})`);
+  if(o.returnState==='Approved')return box('#e3f2fd','✅ Your return has been accepted. Please send the item back; the refund will be determined after inspection.');
   if(o.returnState==='Rejected')return box('#fdecea','❌ Return reject: '+_esc(o.returnNote||''));
   if(o.returnState==='CancelRejected'&&!o.cancelReq&&!isVoid(o.status))return box('#fdecea','❌ Cancel request reject: '+_esc(o.returnNote||''));
   return '';
@@ -8890,9 +8891,9 @@ function returnInfo(o){
 
 // permission: admin har order; seller sirf wo order jisme sab item uske hain
 function reqActor(oid,role){
-  if(role==='seller'&&typeof SELLER_STAFF!=='undefined'&&SELLER_STAFF){toast('⚠️ Return/refund sirf seller ya admin kar sakta hai');return null;}
+  if(role==='seller'&&typeof SELLER_STAFF!=='undefined'&&SELLER_STAFF){toast('⚠️ Only the seller or an admin can process returns and refunds.');return null;}
   const a=_ordActor(oid,role);if(!a)return null;
-  if(!a.all){toast('⚠️ Is order me doosre seller ke item bhi hain — admin decide karega');return null;}
+  if(!a.all){toast('⚠️ This order also contains items from other sellers. An admin will review it.');return null;}
   return a;
 }
 
@@ -8902,9 +8903,9 @@ function reqBox(o,role){
   const ret=o.status==='Delivered';
   if(o.cancelReq)h+=`<div style="margin-top:6px;font-size:12px;color:#c62828;font-weight:700">⚠️ ${ret?'Return':'Cancel'} request: ${_esc(o.cancelReq)}</div>`
     +b('reqAccept','✅ Accept','#2e7d32')+b('reqReject','❌ Reject','#c62828');
-  else if(ret&&o.returnState==='Approved')h+=b('openRefund','📦 Item mil gaya — Refund','#0d47a1')+b('reqReject','❌ Reject','#c62828');
-  else if(o.status==='Returned'&&o.refundPct==null)h+=b('openRefund','💰 Refund tay karein','#0d47a1');
-  if(o.status==='Returned'&&o.refundPct!=null&&o.payStatus==='Refund Pending')h+=b('refundPaid','✅ Refund de diya','#2e7d32');
+  else if(ret&&o.returnState==='Approved')h+=b('openRefund','📦 Item Received — Refund','#0d47a1')+b('reqReject','❌ Reject','#c62828');
+  else if(o.status==='Returned'&&o.refundPct==null)h+=b('openRefund','💰 Set Refund','#0d47a1');
+  if(o.status==='Returned'&&o.refundPct!=null&&o.payStatus==='Refund Pending')h+=b('refundPaid','✅ Refund Paid','#2e7d32');
   return h+returnInfo(o);
 }
 
@@ -8916,25 +8917,25 @@ function saveDecision(o,up,msg){
     const t={};if(up.status)t.status=up.status;if(up.payStatus)t.payStatus=up.payStatus;
     if(Object.keys(t).length)db.collection('orderTrack').doc(o.id).set(t,{merge:true}).catch(()=>{});
     toast(msg);refreshOrdersView();_ordRefresh();
-  }).catch(e=>{console.error(e);toast('⚠️ Save nahi hua — permission/internet check karein');});
+  }).catch(e=>{console.error(e);toast('⚠️ Unable to save. Please check your permissions and internet connection.');});
 }
 
 function reqAccept(oid,role){
   const a=reqActor(oid,role);if(!a)return;const o=a.o;
   if(!o.cancelReq||isVoid(o.status))return;
   const ret=o.status==='Delivered';
-  if(!confirm((ret?'Return':'Cancel')+' request accept karein? ('+oid+')'))return;
-  if(ret){saveDecision(o,{cancelReq:null,returnState:'Approved',returnBy:a.by,returnNote:o.cancelReq},'✅ Return accept — item aane par refund tay karein');return;}
+  if(!confirm('Do you want to accept this '+(ret?'return':'cancellation')+' request? ('+oid+')'))return;
+  if(ret){saveDecision(o,{cancelReq:null,returnState:'Approved',returnBy:a.by,returnNote:o.cancelReq},'✅ Return accepted. Set the refund once the item arrives.');return;}
   const paid=/Card|QR|Split/.test(o.pay||'');
-  saveDecision(o,{status:'Cancelled',payStatus:paid?'Refund Pending':'Cancelled',cancelReq:null,cancelledBy:a.by,cancelReason:o.cancelReq},'✅ Order cancel ho gaya');
+  saveDecision(o,{status:'Cancelled',payStatus:paid?'Refund Pending':'Cancelled',cancelReq:null,cancelledBy:a.by,cancelReason:o.cancelReq},'✅ The order has been cancelled.');
 }
 
 function reqReject(oid,role){
   const a=reqActor(oid,role);if(!a)return;const o=a.o;
-  openTextInput('❌ Reject request '+oid,'Customer ko dikhane ke liye reason','',reason=>{
+  openTextInput('❌ Reject request '+oid,'Reason to show the customer','',reason=>{
     const r=String(reason||'').replace(/[<>]/g,'').trim().slice(0,200);
-    if(!r){toast('⚠️ Reason likhna zaroori hai');return;}
-    saveDecision(o,{cancelReq:null,returnState:o.status==='Delivered'?'Rejected':'CancelRejected',returnBy:a.by,returnNote:r},'Request reject ki gayi');
+    if(!r){toast('⚠️ Please enter a reason.');return;}
+    saveDecision(o,{cancelReq:null,returnState:o.status==='Delivered'?'Rejected':'CancelRejected',returnBy:a.by,returnNote:r},'The request has been rejected.');
   });
 }
 
@@ -8946,21 +8947,32 @@ function openRefund(oid,role){
   const f='width:100%;padding:10px;margin:4px 0 12px;border:1px solid #ccc;border-radius:6px;box-sizing:border-box';
   d.innerHTML=`<div style="background:#fff;color:#222;border-radius:10px;padding:18px;width:100%;max-width:380px;font-size:13px">
     <div style="font-weight:700;font-size:15px;margin-bottom:10px">💰 Refund — ${_esc(oid)} (Total ${refundMoney(o.total)})</div>
-    <label>Item ki halat</label><select id="rfPct" style="${f}"><option value="">-- chunein --</option>${REFUND_OPTIONS.map(x=>`<option value="${x[0]}">${x[1]}</option>`).join('')}</select>
-    <label>Courier charge (refund se katega)</label><input id="rfCharge" type="number" min="0" inputmode="numeric" placeholder="0" style="${f}">
-    <label style="display:block;margin-bottom:12px"><input type="checkbox" id="rfStock"> Item theek hai, wapas stock me daalein</label>
+    <label>Item ki halat</label><select id="rfPct" style="${f}"><option value="">-- Select --</option>${REFUND_OPTIONS.map(x=>`<option value="${x[0]}">${x[1]}</option>`).join('')}<option value="manual">✏️ Manual amount (apne hisaab se)</option></select>
+    <div id="rfManualBox" style="display:none"><label>Refund amount (from 1 to ${+o.total||0})</label><input id="rfManual" type="number" min="1" max="${+o.total||0}" inputmode="numeric" style="${f}"></div>
+    <label>Courier charge (will be deducted from the refund)</label><input id="rfCharge" type="number" min="0" inputmode="numeric" placeholder="0" style="${f}">
+    <label style="display:block;margin-bottom:12px"><input type="checkbox" id="rfStock"> Item is in good condition; return it to stock</label>
     <div id="rfSum" style="font-weight:700;margin-bottom:12px"></div>
     <button class="btn blue" id="rfOk" style="padding:10px 16px">Confirm Return</button>
-    <button class="btn gray" id="rfNo" style="padding:10px 16px">Band karein</button></div>`;
+    <button class="btn gray" id="rfNo" style="padding:10px 16px">Close</button></div>`;
   document.body.appendChild(d);
   const q=s=>d.querySelector(s),pct=q('#rfPct'),ch=q('#rfCharge');
-  const show=()=>q('#rfSum').textContent=pct.value?'Customer ko refund: '+refundMoney(refundCalc(o.total,+pct.value,ch.value)):'';
-  pct.onchange=ch.oninput=show;
+  const man=q('#rfManual'),total=+o.total||0;
+  // chune hue option ya manual amount ko percent me badlo; galat ho to 0
+  const getPct=()=>{
+    if(pct.value!=='manual')return +pct.value||0;
+    const v=Math.round(+man.value||0);
+    return v>0&&v<=total?v*100/total:0;
+  };
+  const show=()=>{
+    q('#rfManualBox').style.display=pct.value==='manual'?'block':'none';
+    q('#rfSum').textContent=getPct()?'Customer ko refund: '+refundMoney(refundCalc(total,getPct(),ch.value)):'';
+  };
+  pct.onchange=ch.oninput=man.oninput=show;
   q('#rfNo').onclick=()=>d.remove();
   q('#rfOk').onclick=()=>{
-    const p=+pct.value,c=Math.round(+ch.value||0);
-    if(!p){toast('⚠️ Item ki halat chunein');return;}
-    if(c<0){toast('⚠️ Charge sahi likhein');return;}
+    const p=getPct(),c=Math.round(+ch.value||0);
+    if(!p){toast(pct.value==='manual'?'⚠️ Please enter an amount between 1 and '+total+'':'⚠️ Please select the item condition.');return;}
+    if(c<0){toast('⚠️ Please enter a valid charge.');return;}
     const amt=refundCalc(o.total,p,c);
     const up={status:'Returned',returnState:'Done',returnBy:a.by,cancelReq:null,refundPct:p,returnCharge:c,refundAmt:amt,payStatus:amt>0?'Refund Pending':'Refunded'};
     // stock me nahi daalna ho to auto-restore rok do
@@ -8972,7 +8984,7 @@ function openRefund(oid,role){
 
 function refundPaid(oid,role){
   const a=reqActor(oid,role);if(!a)return;
-  if(!confirm(refundMoney(a.o.refundAmt)+' customer ko de diya?'))return;
+  if(!confirm(refundMoney(a.o.refundAmt)+' — has this been paid to the customer?'))return;
   saveDecision(a.o,{payStatus:'Refunded'},'✅ Refund complete');
 }
 
@@ -8994,7 +9006,7 @@ nRejectCancel=id=>reqReject(id,'admin');
       s.value+=value;s.kept+=kept;
       if(!done)s.undecided+=value;
       else{s.charge+=p.charge;if(o.payStatus==='Refunded')s.paid+=refund;else s.pending+=refund;}
-      s.rows.push({id:o.id,date:o.date,value,pct:done?o.refundPct+'%':'tay nahi',charge:done?p.charge:0,refund,kept,status:done?(o.payStatus||''):'Refund tay nahi'});
+      s.rows.push({id:o.id,date:o.date,value,pct:done?refundLabel(o.refundPct):'Not set',charge:done?p.charge:0,refund,kept,status:done?(o.payStatus||''):'Refund not set'});
     });
     return s;
   }
@@ -9004,11 +9016,11 @@ nRejectCancel=id=>reqReject(id,'admin');
     return `<div class="panel" style="padding:16px;margin-top:14px">
       <div style="font-weight:700;font-size:15px;margin-bottom:10px">↩️ Return & Refund (${s.rows.length} orders)</div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
-        ${card(s.value,'Return hua (value)','#6d4c41')}${card(s.paid,'Refund de diya','#c62828')}${card(s.pending,'Refund dena baki','#e65100')}${card(s.kept,'Return me se bacha (courier charge samet)','#2e7d32')}${card(s.charge,'Courier charge kata','#0d47a1')}${s.undecided?card(s.undecided,'Refund abhi tay nahi','#795548'):''}
+        ${card(s.value,'Returned (value)','#6d4c41')}${card(s.paid,'Refund Paid','#c62828')}${card(s.pending,'Refund Pending','#e65100')}${card(s.kept,'Retained from Returns (incl. courier charges)','#2e7d32')}${card(s.charge,'Courier Charges Deducted','#0d47a1')}${s.undecided?card(s.undecided,'Refund Not Yet Set','#795548'):''}
       </div>
       <div style="display:flex;justify-content:space-between;gap:8px;font-weight:700;border-top:2px solid #eee;padding-top:10px;margin-bottom:10px"><span>Net Sales (Sales ${r2(sales)} + Bacha ${r2(s.kept)})</span><span style="color:#2e7d32">${r2(sales+s.kept)}</span></div>
       ${s.rows.length?`<div style="overflow-x:auto"><table><thead><tr>${window._retRows[0].map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${s.rows.map(x=>`<tr><td>${_esc(x.id)}</td><td>${_esc(x.date)}</td><td>${r2(x.value)}</td><td>${_esc(x.pct)}</td><td>${r2(x.charge)}</td><td>${r2(x.refund)}</td><td>${r2(x.kept)}</td><td>${_esc(x.status)}</td></tr>`).join('')}</tbody></table></div>
-      <button class="btn gray sm" style="margin-top:10px" onclick="returnsCSV()">⬇️ Returns CSV</button>`:'<div style="color:#999">Is period me koi return nahi.</div>'}</div>`;
+      <button class="btn gray sm" style="margin-top:10px" onclick="returnsCSV()">⬇️ Returns CSV</button>`:'<div style="color:#999">No returns in this period.</div>'}</div>`;
   }
   window.returnsCSV=function(){
     const csv=(window._retRows||[]).map(r=>r.map(c=>'"'+String(c).replace(/"/g,'""')+'"').join(',')).join('\n');
