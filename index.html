@@ -323,7 +323,7 @@ img{max-width:100%}
         const ok=c.user.uid===ADMIN_UID; await a.signOut();
         if(!ok) throw 0;
         open=true; sessionStorage.setItem('kf_dev','1'); d.remove();
-        alert('✅ Unlock bhayo. Aba F12 thichnus.');
+        alert('✅ Unlocked successfully. You can now press F12.');
       }catch(_){ err.textContent='❌ Email wa password milena'; }
     };
   }
@@ -8054,7 +8054,7 @@ function payByCard(oid){
     if(isVoid(from))return {err:'⚠️ '+from+' order feri kholna mildaina'};
     if(from==='Delivered'&&to==='Cancelled')to='Returned';
     if(to==='Returned')return from==='Delivered'?{to}:{err:'⚠️ An order can be marked Returned only after it has been Delivered.'};
-    if(!admin()&&to!=='Cancelled'&&ORDER_STEPS.indexOf(to)<ORDER_STEPS.indexOf(from))return {err:'⚠️ Pachadi farkauna Admin le matra milchha'};
+    if(!admin()&&to!=='Cancelled'&&ORDER_STEPS.indexOf(to)<ORDER_STEPS.indexOf(from))return {err:'⚠️ Only an admin can move an order back to a previous status.'};
     return {to};
   };
   const _ep=empProcess;empProcess=function(id){
@@ -8162,7 +8162,7 @@ function payByCard(oid){
   };
   // old reviews (saved before the reviews collection existed)
   window.adminDelOldReview=(pid,i)=>{
-    if(!confirm('Delete garne?')||!_revOld[pid])return;
+    if(!confirm('Are you sure you want to delete this?')||!_revOld[pid])return;
     const next=JSON.parse(JSON.stringify(_revOld));next[pid].splice(i,1);
     db.collection('settings').doc('reviews').set({data:JSON.stringify(next)}).then(()=>toast('🗑️ Deleted')).catch(()=>toast('⚠️ Delete bhayena'));
   };
@@ -8185,7 +8185,7 @@ function payByCard(oid){
     db.collection('settings').doc('contact_messages').get().then(d=>{old=d.exists?JSON.parse(d.data().data).map(x=>({...x,ts:0})):[];draw();}).catch(()=>{});
   }
   window.adminDelDoc=(col,id)=>{
-    if(!confirm('Delete garne?'))return;
+    if(!confirm('Are you sure you want to delete this?'))return;
     db.collection(col).doc(id).delete().then(()=>{if(col==='reviews')db.collection('reviewReports').doc(id).delete().catch(()=>{});toast('🗑️ Deleted');setTimeout(draw,300);}).catch(()=>toast('⚠️ Delete bhayena'));
   };
   window._drawMsgs=draw;
@@ -8856,7 +8856,7 @@ function custReturnOrder(oid){
   const o=ORDERS.find(x=>x.id===oid);
   if(!o||o.status!=='Delivered'){toast('⚠️ Returns are available only for delivered orders.');return;}
   if(o.cancelReq){toast('A request is already pending.');return;}
-  openTextInput('↩️ Return order '+oid,'Return ka reason (e.g. item damaged)','',reason=>{
+  openTextInput('↩️ Return order '+oid,'Reason for return (e.g. item damaged)','',reason=>{
     const r=String(reason||'').trim();
     if(!r){toast('⚠️ Please enter a reason.');return;}
     const req='Return: '+r.slice(0,200);
@@ -8947,7 +8947,7 @@ function openRefund(oid,role){
   const f='width:100%;padding:10px;margin:4px 0 12px;border:1px solid #ccc;border-radius:6px;box-sizing:border-box';
   d.innerHTML=`<div style="background:#fff;color:#222;border-radius:10px;padding:18px;width:100%;max-width:380px;font-size:13px">
     <div style="font-weight:700;font-size:15px;margin-bottom:10px">💰 Refund — ${_esc(oid)} (Total ${refundMoney(o.total)})</div>
-    <label>Item ki halat</label><select id="rfPct" style="${f}"><option value="">-- Select --</option>${REFUND_OPTIONS.map(x=>`<option value="${x[0]}">${x[1]}</option>`).join('')}<option value="manual">✏️ Manual amount (apne hisaab se)</option></select>
+    <label>Item Condition</label><select id="rfPct" style="${f}"><option value="">-- Select --</option>${REFUND_OPTIONS.map(x=>`<option value="${x[0]}">${x[1]}</option>`).join('')}<option value="manual">✏️ Manual amount (enter your own)</option></select>
     <div id="rfManualBox" style="display:none"><label>Refund amount (from 1 to ${+o.total||0})</label><input id="rfManual" type="number" min="1" max="${+o.total||0}" inputmode="numeric" style="${f}"></div>
     <label>Courier charge (will be deducted from the refund)</label><input id="rfCharge" type="number" min="0" inputmode="numeric" placeholder="0" style="${f}">
     <label style="display:block;margin-bottom:12px"><input type="checkbox" id="rfStock"> Item is in good condition; return it to stock</label>
@@ -8965,7 +8965,7 @@ function openRefund(oid,role){
   };
   const show=()=>{
     q('#rfManualBox').style.display=pct.value==='manual'?'block':'none';
-    q('#rfSum').textContent=getPct()?'Customer ko refund: '+refundMoney(refundCalc(total,getPct(),ch.value)):'';
+    q('#rfSum').textContent=getPct()?'Refund to customer: '+refundMoney(refundCalc(total,getPct(),ch.value)):'';
   };
   pct.onchange=ch.oninput=man.oninput=show;
   q('#rfNo').onclick=()=>d.remove();
