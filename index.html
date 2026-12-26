@@ -2704,7 +2704,7 @@ function renderAdmin(tab){
 }
 
 function renderAdminOverview(el){
-  const rev=ORDERS.filter(o=>!isVoid(o.status)).reduce((a,o)=>a+o.total,0);
+  const rev=ORDERS.filter(o=>!isVoid(o.status)).reduce((a,o)=>a+o.total,returnKept());
   el.innerHTML=`<div class="dtitle">📊 Dashboard Overview</div>
     <div class="sgrid">
       <div class="scard" style="border-left-color:#c62828" onclick="aTab('Orders')"><div class="slabel">Total Revenue</div><div class="sval" style="color:#c62828">${SETTINGS.currencySymbol} ${rev.toLocaleString()}</div><div style="font-size:11px;color:#999;margin-top:4px">Click to view orders</div></div>
@@ -2917,7 +2917,7 @@ function ordRows(ords){
       <button class="btn sm" style="margin-top:4px;display:block;background:#b71c1c;color:#fff" onclick="adminDeleteOrder('${o.id}')">🗑️ Delete</button>
       <button class="btn sm" style="margin-top:4px;display:block;background:#00695c;color:#fff" onclick="editOrderAmount('${o.id}','admin')">💰 Edit Amount</button>
       ${!isVoid(o.status)&&o.status!=='Delivered'?`<button class="btn sm" style="margin-top:4px;display:block;background:#e65100;color:#fff" onclick="staffCancelOrder('${o.id}','admin')">🚫 Cancel Order</button>`:''}
-      ${o.cancelReq?`<br><button class="btn red sm" style="margin-top:4px" onclick="approveCancelAdmin('${o.id}')">Approve Cancel</button>`:''}
+      ${reqBox(o,'admin')}
     </td></tr>`).join('');
 }
 function filterOrds(q){
@@ -4876,8 +4876,24 @@ function listenSellersRealtime(){
 // ── SELLER ORDERS + PAYOUTS ──
 function _mine(o,sid){return (o.items||[]).filter(i=>{const p=PRODS.find(x=>x.id==i.pid);return p&&p.sellerId===sid;});}
 function _amt(o,sid){return _mine(o,sid).reduce((a,i)=>{const p=PRODS.find(x=>x.id==i.pid);return a+(p?p.price*i.qty:0);},0);}
+// ek return ka hisaab. charge = courier charge (jo refund se kata). sid = sirf us seller ka hissa
+function returnParts(o,sid){
+  const total=+o.total||0,value=sid?_amt(o,sid):total;
+  const gross=Math.round(total*(+o.refundPct||0)/100),cut=Math.min(+o.returnCharge||0,gross);
+  let share=1,cshare=1;
+  if(sid){
+    share=total?value/total:0;
+    const all=(o.items||[]).reduce((a,i)=>{const p=PRODS.find(x=>x.id==i.pid);return a+(p?p.price*i.qty:0);},0);
+    cshare=all?value/all:0; // akela seller ho to poora courier charge usi ka
+  }
+  const charge=Math.round(cut*cshare),refund=Math.round(gross*share)-charge;
+  return {value,charge,refund,kept:value-refund};
+}
+const _doneReturns=()=>ORDERS.filter(o=>o.status==='Returned'&&o.refundPct!=null);
+function returnKept(sid){return _doneReturns().reduce((a,o)=>a+returnParts(o,sid).kept,0);}
+function returnCourier(sid){return _doneReturns().reduce((a,o)=>a+returnParts(o,sid).charge,0);}
 function sellerFinance(s){
-  const earned=Math.round(ORDERS.filter(o=>!isVoid(o.status)&&_mine(o,s.id).length&&((o.sellerStatus||{})[s.id]==='Delivered')).reduce((a,o)=>a+_amt(o,s.id),0)*(1-(s.commission||10)/100));
+  const earned=Math.round(ORDERS.filter(o=>!isVoid(o.status)&&_mine(o,s.id).length&&((o.sellerStatus||{})[s.id]==='Delivered')).reduce((a,o)=>a+_amt(o,s.id),returnKept(s.id)-returnCourier(s.id))*(1-(s.commission||10)/100)+returnCourier(s.id));
   const paid=PAYOUTS.filter(x=>x.sellerId===s.id).reduce((a,x)=>a+(+x.amount||0),0);
   return {earned,paid,due:earned-paid};
 }
@@ -5969,8 +5985,8 @@ function renderSellerTab(){
 function sOrdersOf(S){return ORDERS.filter(o=>_mine(o,S.id).length).sort((a,b)=>String(b.id).localeCompare(String(a.id),undefined,{numeric:true}));}
 function sStats(S){
   const prods=PRODS.filter(p=>p.sellerId===S.id),ords=sOrdersOf(S),ok=ords.filter(o=>!isVoid(o.status));
-  const rev=ok.reduce((a,o)=>a+_amt(o,S.id),0);
-  return{prods,live:prods.filter(prodLive).length,pend:prods.filter(p=>p.approval==='Pending').length,ords,ok,rev,net:Math.round(rev*(1-(S.commission||10)/100)),fin:sellerFinance(S)};
+  const rev=ok.reduce((a,o)=>a+_amt(o,S.id),returnKept(S.id));
+  return{prods,live:prods.filter(prodLive).length,pend:prods.filter(p=>p.approval==='Pending').length,ords,ok,rev,net:Math.round((rev-returnCourier(S.id))*(1-(S.commission||10)/100)+returnCourier(S.id)),fin:sellerFinance(S)};
 }
 const _apPill=p=>{const a=p.approval||'Approved';const c={Approved:['#e8f5e9','#2e7d32'],Pending:['#fff3e0','#e65100'],Rejected:['#ffebee','#c62828']}[a]||['#eee','#666'];return `<span class="pill" style="background:${c[0]};color:${c[1]}">${a==='Pending'?'⏳ Awaiting approval':a==='Rejected'?'❌ Rejected':'✅ Live'}</span>`;};
 
@@ -6085,7 +6101,7 @@ function sOrders(S){
     <button class="btn sm" style="background:#00695c;color:#fff" onclick="editOrderAmount('${o.id}','seller')">💰 Edit Amount</button>
     ${!isVoid(o.status)&&o.status!=='Delivered'?`<button class="btn sm" style="background:#e65100;color:#fff" onclick="staffCancelOrder('${o.id}','seller')">🚫 Cancel Order</button>`:''}
    </div>
-   ${o.cancelReq?`<div style="margin-top:6px;font-size:12px;color:#c62828;font-weight:700">⚠️ Cancel request admin ke paas pending hai</div>`:''}
+   ${reqBox(o,'seller')}
    ${o.amtEdited?`<div style="margin-top:4px;font-size:11px;color:#00695c">💰 Amount edited: ${cs} ${_n(o.origTotal)} → ${cs} ${_n(o.total)} (by ${_esc(o.editedBy||'')})</div>`:''}
    <div style="display:none">
    </div></div>`;}).join('')||'<div class="panel" style="padding:24px;text-align:center;color:#999">No orders found.</div>'}`;
@@ -6496,7 +6512,7 @@ setInterval(()=>{
     const pg=byId('pg-seller');
     if(SELLER_CTX&&pg&&pg.classList.contains('on')){
       const S=curSeller();if(!S)return;
-      const sig=JSON.stringify([sOrdersOf(S).map(o=>[o.id,o.status,(o.sellerStatus||{})[S.id]]),PRODS.filter(p=>p.sellerId===S.id).map(p=>[p.id,p.approval,p.stock,p.price]),S.status,S.commission,PAYOUTS.length]);
+      const sig=JSON.stringify([sOrdersOf(S).map(o=>[o.id,o.status,(o.sellerStatus||{})[S.id],o.cancelReq,o.returnState,o.payStatus,o.refundPct]),PRODS.filter(p=>p.sellerId===S.id).map(p=>[p.id,p.approval,p.stock,p.price]),S.status,S.commission,PAYOUTS.length]);
       if(sig!==_pSig){const first=_pSig==='';_pSig=sig;if(!first&&!_typing()&&!byId('sModalBox'))renderSellerTab();}
     }
   }catch(e){}
@@ -8719,6 +8735,7 @@ renderProds();
       <div style="margin-top:4px;font-weight:700;color:${cancelled?'#c62828':o.status==='Delivered'?'#2e7d32':'#e65100'}">Status: ${_esc(o.status)}</div>
       ${track}
       ${o.cancelReq?'<div style="color:#e65100;margin-bottom:6px">⚠️ '+(/^Return:/.test(o.cancelReq)?'Return':'Cancel')+' request pending</div>':''}
+      ${returnInfo(o)}
       ${items}
       <div style="margin-top:8px;line-height:1.7">
         <div><b>Total:</b> ${money(o.total)}${o.amtEdited?` <span style="color:#e65100;font-size:11px">(updated, pehle ${money(o.origTotal)})</span>`:''}</div>
@@ -8730,7 +8747,7 @@ renderProds();
         ${o.installments?btn('gray','viewInstallments','📅 EMI'):''}
         ${o.payLink&&/Awaiting/.test(o.payStatus||'')&&!cancelled?btn('blue','payByCard','💳 Pay Now'):''}
         ${['Pending','Processing'].includes(o.status)&&!o.cancelReq?btn('red','custCancelOrder','🚫 Cancel'):''}
-        ${o.status==='Delivered'&&!o.cancelReq?btn('orange','custReturnOrder','↩️ Return'):''}
+        ${o.status==='Delivered'&&!o.cancelReq&&!['Approved','Rejected'].includes(o.returnState)?btn('orange','custReturnOrder','↩️ Return'):''}
       </div></div>`;
   }
 
@@ -8747,7 +8764,7 @@ renderProds();
     const uid=(auth.currentUser||{}).uid||'';
     if(uid!==seenUid){Object.keys(seen).forEach(k=>delete seen[k]);seenUid=uid;}
     mine().forEach(o=>{
-      const now={s:o.status,p:o.payStatus,t:o.total,ss:JSON.stringify(o.sellerStatus||{})},old=seen[o.id];
+      const now={s:o.status,p:o.payStatus,t:o.total,ss:JSON.stringify([o.sellerStatus,o.cancelReq,o.returnState,o.refundAmt])},old=seen[o.id];
       if(old){
         if(old.s!==now.s)toast('📦 Order '+o.id+': '+now.s);
         else if(old.p!==now.p)toast('💰 Order '+o.id+' payment: '+now.p);
@@ -8848,6 +8865,173 @@ function custReturnOrder(oid){
     }).catch(e=>{console.error(e);toast('⚠️ Return request nahi gayi — store se contact karein');});
   });
 }
+</script>
+<script>
+// ═══════════ CANCEL / RETURN REQUEST + REFUND (admin ya seller) ═══════════
+const REFUND_OPTIONS=[
+  [100,'100% — koi damage nahi / galat item bheja'],
+  [50,'50% — thoda damage'],
+  [20,'20% — kaafi damage'],
+  [10,'10% — bahut zyada damage'],
+  [5,'5% — lagbhag kharab']
+];
+const refundMoney=n=>SETTINGS.currencySymbol+' '+(+n||0).toLocaleString();
+function refundCalc(total,pct,charge){return Math.max(0,Math.round((+total||0)*pct/100)-(+charge||0));}
+
+// customer aur staff dono ko dikhne wali jaankari
+function returnInfo(o){
+  const box=(c,t)=>`<div style="margin:6px 0;padding:8px;border-radius:8px;font-size:12px;background:${c}">${t}</div>`;
+  if(o.refundPct!=null)return box('#e8f5e9',`💰 Refund ${+o.refundPct}% = ${refundMoney(Math.round(o.total*o.refundPct/100))}<br>🚚 Courier charge: − ${refundMoney(o.returnCharge)}<br><b>Refund amount: ${refundMoney(o.refundAmt)}</b> (${_esc(o.payStatus||'')})`);
+  if(o.returnState==='Approved')return box('#e3f2fd','✅ Return accept ho gaya. Item wapas bhejiye; check karne ke baad refund tay hoga.');
+  if(o.returnState==='Rejected')return box('#fdecea','❌ Return reject: '+_esc(o.returnNote||''));
+  if(o.returnState==='CancelRejected'&&!o.cancelReq&&!isVoid(o.status))return box('#fdecea','❌ Cancel request reject: '+_esc(o.returnNote||''));
+  return '';
+}
+
+// permission: admin har order; seller sirf wo order jisme sab item uske hain
+function reqActor(oid,role){
+  if(role==='seller'&&typeof SELLER_STAFF!=='undefined'&&SELLER_STAFF){toast('⚠️ Return/refund sirf seller ya admin kar sakta hai');return null;}
+  const a=_ordActor(oid,role);if(!a)return null;
+  if(!a.all){toast('⚠️ Is order me doosre seller ke item bhi hain — admin decide karega');return null;}
+  return a;
+}
+
+function reqBox(o,role){
+  const b=(fn,label,color)=>`<button class="btn sm" style="margin:4px 4px 0 0;background:${color};color:#fff" onclick="${fn}('${_esc(o.id)}','${role}')">${label}</button>`;
+  let h='';
+  const ret=o.status==='Delivered';
+  if(o.cancelReq)h+=`<div style="margin-top:6px;font-size:12px;color:#c62828;font-weight:700">⚠️ ${ret?'Return':'Cancel'} request: ${_esc(o.cancelReq)}</div>`
+    +b('reqAccept','✅ Accept','#2e7d32')+b('reqReject','❌ Reject','#c62828');
+  else if(ret&&o.returnState==='Approved')h+=b('openRefund','📦 Item mil gaya — Refund','#0d47a1')+b('reqReject','❌ Reject','#c62828');
+  else if(o.status==='Returned'&&o.refundPct==null)h+=b('openRefund','💰 Refund tay karein','#0d47a1');
+  if(o.status==='Returned'&&o.refundPct!=null&&o.payStatus==='Refund Pending')h+=b('refundPaid','✅ Refund de diya','#2e7d32');
+  return h+returnInfo(o);
+}
+
+// pehle database me save; fail ho to screen par kuch nahi badlega
+function saveDecision(o,up,msg){
+  return db.collection('orders').doc(o.id).update(up).then(()=>{
+    Object.assign(o,up);
+    updateOrderInFirestore(o.id,up);
+    const t={};if(up.status)t.status=up.status;if(up.payStatus)t.payStatus=up.payStatus;
+    if(Object.keys(t).length)db.collection('orderTrack').doc(o.id).set(t,{merge:true}).catch(()=>{});
+    toast(msg);refreshOrdersView();_ordRefresh();
+  }).catch(e=>{console.error(e);toast('⚠️ Save nahi hua — permission/internet check karein');});
+}
+
+function reqAccept(oid,role){
+  const a=reqActor(oid,role);if(!a)return;const o=a.o;
+  if(!o.cancelReq||isVoid(o.status))return;
+  const ret=o.status==='Delivered';
+  if(!confirm((ret?'Return':'Cancel')+' request accept karein? ('+oid+')'))return;
+  if(ret){saveDecision(o,{cancelReq:null,returnState:'Approved',returnBy:a.by,returnNote:o.cancelReq},'✅ Return accept — item aane par refund tay karein');return;}
+  const paid=/Card|QR|Split/.test(o.pay||'');
+  saveDecision(o,{status:'Cancelled',payStatus:paid?'Refund Pending':'Cancelled',cancelReq:null,cancelledBy:a.by,cancelReason:o.cancelReq},'✅ Order cancel ho gaya');
+}
+
+function reqReject(oid,role){
+  const a=reqActor(oid,role);if(!a)return;const o=a.o;
+  openTextInput('❌ Reject request '+oid,'Customer ko dikhane ke liye reason','',reason=>{
+    const r=String(reason||'').replace(/[<>]/g,'').trim().slice(0,200);
+    if(!r){toast('⚠️ Reason likhna zaroori hai');return;}
+    saveDecision(o,{cancelReq:null,returnState:o.status==='Delivered'?'Rejected':'CancelRejected',returnBy:a.by,returnNote:r},'Request reject ki gayi');
+  });
+}
+
+function openRefund(oid,role){
+  const a=reqActor(oid,role);if(!a)return;const o=a.o;
+  const old=byId('refundBox');if(old)old.remove();
+  const d=document.createElement('div');d.id='refundBox';
+  d.style.cssText='position:fixed;inset:0;z-index:100000;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:14px';
+  const f='width:100%;padding:10px;margin:4px 0 12px;border:1px solid #ccc;border-radius:6px;box-sizing:border-box';
+  d.innerHTML=`<div style="background:#fff;color:#222;border-radius:10px;padding:18px;width:100%;max-width:380px;font-size:13px">
+    <div style="font-weight:700;font-size:15px;margin-bottom:10px">💰 Refund — ${_esc(oid)} (Total ${refundMoney(o.total)})</div>
+    <label>Item ki halat</label><select id="rfPct" style="${f}"><option value="">-- chunein --</option>${REFUND_OPTIONS.map(x=>`<option value="${x[0]}">${x[1]}</option>`).join('')}</select>
+    <label>Courier charge (refund se katega)</label><input id="rfCharge" type="number" min="0" inputmode="numeric" placeholder="0" style="${f}">
+    <label style="display:block;margin-bottom:12px"><input type="checkbox" id="rfStock"> Item theek hai, wapas stock me daalein</label>
+    <div id="rfSum" style="font-weight:700;margin-bottom:12px"></div>
+    <button class="btn blue" id="rfOk" style="padding:10px 16px">Confirm Return</button>
+    <button class="btn gray" id="rfNo" style="padding:10px 16px">Band karein</button></div>`;
+  document.body.appendChild(d);
+  const q=s=>d.querySelector(s),pct=q('#rfPct'),ch=q('#rfCharge');
+  const show=()=>q('#rfSum').textContent=pct.value?'Customer ko refund: '+refundMoney(refundCalc(o.total,+pct.value,ch.value)):'';
+  pct.onchange=ch.oninput=show;
+  q('#rfNo').onclick=()=>d.remove();
+  q('#rfOk').onclick=()=>{
+    const p=+pct.value,c=Math.round(+ch.value||0);
+    if(!p){toast('⚠️ Item ki halat chunein');return;}
+    if(c<0){toast('⚠️ Charge sahi likhein');return;}
+    const amt=refundCalc(o.total,p,c);
+    const up={status:'Returned',returnState:'Done',returnBy:a.by,cancelReq:null,refundPct:p,returnCharge:c,refundAmt:amt,payStatus:amt>0?'Refund Pending':'Refunded'};
+    // stock me nahi daalna ho to auto-restore rok do
+    if(!q('#rfStock').checked)up.stockRestored=true;
+    d.remove();
+    saveDecision(o,up,'✅ Returned — refund '+refundMoney(amt));
+  };
+}
+
+function refundPaid(oid,role){
+  const a=reqActor(oid,role);if(!a)return;
+  if(!confirm(refundMoney(a.o.refundAmt)+' customer ko de diya?'))return;
+  saveDecision(a.o,{payStatus:'Refunded'},'✅ Refund complete');
+}
+
+// purane Approve/Reject buttons (notification panel) bhi yahi use karein
+approveCancelAdmin=id=>reqAccept(id,'admin');
+nRejectCancel=id=>reqReject(id,'admin');
+</script>
+<script>
+// ═══════════ SALES REPORT: Return & Refund hisaab ═══════════
+(function(){
+  const r2=n=>SETTINGS.currencySymbol+' '+Math.round(+n||0).toLocaleString();
+  const inRange=(o,f,t)=>(!f||o.date>=f)&&(!t||o.date<=t);
+  // sid diya ho to sirf us seller ke item ka hissa (order total ke anupaat me)
+  function returnSummary(list,sid){
+    const s={rows:[],value:0,paid:0,pending:0,charge:0,kept:0,undecided:0};
+    list.forEach(o=>{
+      const done=o.refundPct!=null,p=returnParts(o,sid),value=p.value;
+      const refund=done?p.refund:0,kept=done?p.kept:0;
+      s.value+=value;s.kept+=kept;
+      if(!done)s.undecided+=value;
+      else{s.charge+=p.charge;if(o.payStatus==='Refunded')s.paid+=refund;else s.pending+=refund;}
+      s.rows.push({id:o.id,date:o.date,value,pct:done?o.refundPct+'%':'tay nahi',charge:done?p.charge:0,refund,kept,status:done?(o.payStatus||''):'Refund tay nahi'});
+    });
+    return s;
+  }
+  function returnPanel(s,sales){
+    const card=(v,l,c)=>`<div style="flex:1;min-width:130px;border-left:4px solid ${c};background:#fafafa;border-radius:6px;padding:8px"><div style="font-weight:700;font-size:15px;color:${c}">${r2(v)}</div><div style="font-size:11px;color:#666">${l}</div></div>`;
+    window._retRows=[['Order','Date','Value','Refund %','Courier charge','Refund','Bacha','Status'],...s.rows.map(x=>[x.id,x.date,x.value,x.pct,x.charge,x.refund,x.kept,x.status])];
+    return `<div class="panel" style="padding:16px;margin-top:14px">
+      <div style="font-weight:700;font-size:15px;margin-bottom:10px">↩️ Return & Refund (${s.rows.length} orders)</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+        ${card(s.value,'Return hua (value)','#6d4c41')}${card(s.paid,'Refund de diya','#c62828')}${card(s.pending,'Refund dena baki','#e65100')}${card(s.kept,'Return me se bacha (courier charge samet)','#2e7d32')}${card(s.charge,'Courier charge kata','#0d47a1')}${s.undecided?card(s.undecided,'Refund abhi tay nahi','#795548'):''}
+      </div>
+      <div style="display:flex;justify-content:space-between;gap:8px;font-weight:700;border-top:2px solid #eee;padding-top:10px;margin-bottom:10px"><span>Net Sales (Sales ${r2(sales)} + Bacha ${r2(s.kept)})</span><span style="color:#2e7d32">${r2(sales+s.kept)}</span></div>
+      ${s.rows.length?`<div style="overflow-x:auto"><table><thead><tr>${window._retRows[0].map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${s.rows.map(x=>`<tr><td>${_esc(x.id)}</td><td>${_esc(x.date)}</td><td>${r2(x.value)}</td><td>${_esc(x.pct)}</td><td>${r2(x.charge)}</td><td>${r2(x.refund)}</td><td>${r2(x.kept)}</td><td>${_esc(x.status)}</td></tr>`).join('')}</tbody></table></div>
+      <button class="btn gray sm" style="margin-top:10px" onclick="returnsCSV()">⬇️ Returns CSV</button>`:'<div style="color:#999">Is period me koi return nahi.</div>'}</div>`;
+  }
+  window.returnsCSV=function(){
+    const csv=(window._retRows||[]).map(r=>r.map(c=>'"'+String(c).replace(/"/g,'""')+'"').join(',')).join('\n');
+    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='returns-report.csv';document.body.appendChild(a);a.click();a.remove();
+  };
+  // Admin / employee report
+  const _sv=showSalesView;
+  showSalesView=function(view){
+    _sv(view);
+    const el=byId('salesContent');if(!el)return;
+    const list=ORDERS.filter(o=>o.status==='Returned'&&inRange(o,salesFilter.from,salesFilter.to));
+    const sales=getSalesOrders().reduce((a,o)=>a+o.total,0);
+    el.insertAdjacentHTML('beforeend',returnPanel(returnSummary(list),sales));
+  };
+  // Seller report
+  const _sr=sReport;
+  sReport=function(S){
+    const html=_sr(S),f=_SQ.rep.from,t=_SQ.rep.to,all=sOrdersOf(S).filter(o=>inRange(o,f,t));
+    const sales=all.filter(o=>!isVoid(o.status)).reduce((a,o)=>a+_amt(o,S.id),0);
+    return html+returnPanel(returnSummary(all.filter(o=>o.status==='Returned'),S.id),sales);
+  };
+  window._returnSummary=returnSummary;
+})();
 </script>
 </body>
 </html>
