@@ -7103,6 +7103,19 @@ async function nextInvoiceNo(ent){
   return px+String(n).padStart(2,'0');
 }
 
+// Serial number: counter lai bacheko sabse thulo order number ma milaune (order nabhaye 0 => arko 01)
+async function syncOrderCounters(){
+  if(!isAdminUser())return;
+  try{
+    const [counters,orders]=await Promise.all([db.collection('orderCounters').get(),db.collection('orders').get()]);
+    for(const c of counters.docs){
+      const re=new RegExp('^'+c.id+'(\\d+)$');
+      const max=orders.docs.reduce((m,d)=>{const x=re.exec(d.id);return x?Math.max(m,+x[1]):m;},0);
+      if(c.data().n!==max)await c.ref.update({n:max});
+    }
+  }catch(e){console.error('sync order counters',e);toast('⚠️ Serial number update failed — publish the new Firestore rules');}
+}
+
 // ADMIN ONLY: delete one order / all orders (admin password required)
 function adminDeleteOrder(oid){
   if(!isAdminUser()){toast('⚠️ Only admin can delete orders');return;}
@@ -7120,6 +7133,7 @@ async function doDeleteOrders(ids){
     try{await db.collection('orders').doc(id).delete();db.collection('orderTrack').doc(id).delete().catch(()=>{});const i=ORDERS.findIndex(o=>o.id===id);if(i>-1)ORDERS.splice(i,1);ok++;}
     catch(e){console.error('delete order',id,e);}
   }
+  if(ok)await syncOrderCounters();
   toast(ok===ids.length?'🗑️ '+ok+' order(s) deleted':'⚠️ Deleted '+ok+' of '+ids.length+' — check Firestore rules');
   renderAdmin('Orders');
 }
@@ -8488,6 +8502,12 @@ doEmpLogin=async function(){
     let email=em;
     if(!em.includes('@')){const d=await db.collection('empLogins').doc(em).get();if(!d.exists)throw {code:'bad'};email=d.data().email;}
     const uid=(await auth.signInWithEmailAndPassword(email,pw)).user.uid;
+    await enterEmp(uid,email);
+  }catch(e){
+    se('eErr',e&&e.code==='permission-denied'?'❌ Account not activated yet. Ask your admin / seller.':'❌ Invalid email/username or password');
+  }
+};
+async function enterEmp(uid,email){
     const acc=await db.collection('empUids').doc(uid).get();
     if(!acc.exists){await sellerStaffLogin(uid);return;}
     if(acc.data().active===false){await auth.signOut();se('eErr','❌ This account is no longer active');return;}
@@ -8510,10 +8530,7 @@ doEmpLogin=async function(){
       EMP_ACCESS=d.data().perms||EMP_DEFAULT;applyEmpAccess();
       if(STAFF_MODE){const t=allowedAdminTabs();if(!t.includes(curATab)){endStaffMode();showPg('employee');eTab('Schedule');}}
     },e=>console.error(e));
-  }catch(e){
-    se('eErr',e&&e.code==='permission-denied'?'❌ Account not activated yet. Ask your admin / seller.':'❌ Invalid email/username or password');
-  }
-};
+}
 function _endEmp(){if(_permUnsub){_permUnsub();_permUnsub=null;}endStaffMode();EMP_ACCESS=[];}
 const _logoutEmpU=logoutEmp,_logoutEmpFullU=logoutEmpFull;
 logoutEmp=function(){_endEmp();_logoutEmpU();};
@@ -9181,5 +9198,47 @@ nRejectCancel=id=>reqReject(id,'admin');
   };
 })();
 </script>
+<!-- ═══════════ AUTO LOGIN: session chha bhane refresh / feri login nachahine ═══════════ -->
+<script>
+(function(){
+  if(typeof auth==='undefined')return;
+  const busy=()=>loggedAdmin||loggedEmp||loggedSeller;
+  async function restore(u){
+    if(!u||u.isAnonymous||!auth.currentUser||auth.currentUser.uid!==u.uid||busy())return;
+    const on=document.querySelector('.pg.on'),pg=on?on.id:'';
+    const sm=byId('mSellerLogin'),sellerForm=!!sm&&sm.style.display&&sm.style.display!=='none';
+    // customer aru page herdai chha bhane zabardasti dashboard ma nalane
+    const free=sellerForm||['pg-adminlogin','pg-emplogin','pg-account'].includes(pg)||(pg==='pg-home'&&!location.search&&!location.hash);
+    if(!free)return;
+    const get=async coll=>{const d=await db.collection(coll).doc(u.uid).get();return d.exists?d.data():null;};
+    let admin=u.uid===ADMIN_UID?{name:ADMIN.name}:null;
+    if(!admin){const a=await get('admins');if(a&&a.active!==false){admin={name:a.name||'Admin'};SUB_ADMIN=u.uid;}}
+    if(busy())return;
+    if(admin){
+      loggedAdmin=true;byId('adminWelcome').textContent='👤 '+admin.name;
+      syncTopBar();showPg('admin');aTab('Overview');window._startL&&window._startL();
+      syncOrderCounters();
+      return;
+    }
+    const emp=await get('empUids');
+    if(emp){if(emp.active!==false&&!busy())await enterEmp(u.uid,u.email);return;}
+    const staff=await get('sellerStaff');
+    if(staff){if(staff.active!==false&&!busy())await sellerStaffLogin(u.uid);return;}
+    const cust=await get('customers');
+    if(cust&&!sellerForm){
+      if(!busy()){loggedCust=cust;CUSTS=[cust];listenOrdersRealtime();if(pg==='pg-account')renderAcct();}
+      return;
+    }
+    const s=await get('sellers');
+    if(s&&s.status==='Approved'&&!busy()){
+      loggedSeller=s;SELLERS=[s];SELLER_CTX={id:s.id,byAdmin:false};if(sm)sm.style.display='none';
+      listenSellersRealtime();window._startL&&window._startL();curSTab='Overview';renderSellerDashboard();
+    }
+  }
+  // login button le afno kaam garos bhanera ali parkhine
+  auth.onAuthStateChanged(u=>setTimeout(()=>restore(u).catch(e=>console.error('auto login',e)),1200));
+})();
+</script>
 </body>
 </html>
+
