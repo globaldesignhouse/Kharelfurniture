@@ -329,6 +329,31 @@ img{max-width:100%}
   }
 })();
 </script>
+<style id="acctStyle">
+#pg-account .phdr{display:none}
+#acctContent{max-width:920px;margin:0 auto}
+.ac-auth{display:grid;grid-template-columns:1fr 1fr;background:#fff;border-radius:18px;overflow:hidden;box-shadow:0 10px 34px rgba(26,26,46,.12);margin:20px 0}
+.ac-side{background:linear-gradient(140deg,#c62828,#8e1b1b 60%,#1a1a2e);color:#fff;padding:36px 30px}
+.ac-side h2{font-size:24px;margin-bottom:8px}.ac-side p{opacity:.85;font-size:13px;margin-bottom:22px}
+.ac-side li{list-style:none;margin:12px 0;font-size:13.5px}
+.ac-form{padding:32px 28px}
+.ac-form .mfield input{padding:12px 13px;border-radius:9px}
+.ac-link{background:none;border:none;color:#1a237e;font-size:12.5px;margin-top:10px;width:100%;cursor:pointer}
+.ac-in{display:block;background:none;box-shadow:none;overflow:visible;margin:16px 0 0}
+.ac-in .ac-side{display:none}.ac-in .ac-form{padding:0}.ac-in #acctFormTitle{display:none}
+.ac-hero{display:flex;align-items:center;gap:16px;flex-wrap:wrap;background:linear-gradient(120deg,#c62828,#ff6f00);color:#fff;border-radius:18px;padding:22px}
+.ac-av{width:66px;height:66px;border-radius:50%;background:#fff;color:#c62828;display:flex;align-items:center;justify-content:center;font-size:23px;font-weight:800;text-transform:uppercase}
+.ac-who{flex:1;min-width:160px}.ac-who small{opacity:.85}
+.ac-hbtn{background:rgba(255,255,255,.18);color:#fff;border:1px solid rgba(255,255,255,.55);padding:8px 14px;border-radius:20px;cursor:pointer;font-size:12.5px;font-weight:600}
+.ac-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:12px}
+.ac-tile{background:#fff;border:1px solid #eee;border-radius:14px;padding:14px 8px;text-align:center;box-shadow:0 3px 10px rgba(0,0,0,.04);font-size:12px;color:#666}
+button.ac-tile{cursor:pointer;font-weight:600;color:#1a1a2e}button.ac-tile:hover{border-color:#c62828}
+.ac-tile b{display:block;font-size:20px;color:#1a1a2e;margin-bottom:2px}.ac-tile i{display:block;font-style:normal;font-size:22px;margin-bottom:4px}
+.ac-tabs{display:flex;gap:8px;overflow-x:auto;margin-bottom:12px}
+.ac-tab{border:1px solid #ddd;background:#fff;border-radius:20px;padding:6px 14px;font-size:12.5px;cursor:pointer;white-space:nowrap}
+.ac-tab.on{background:#c62828;border-color:#c62828;color:#fff}
+@media(max-width:640px){.ac-auth:not(.ac-in){grid-template-columns:1fr}.ac-auth .ac-side{padding:22px}.ac-side ul{display:none}.ac-grid{grid-template-columns:repeat(2,1fr)}}
+</style>
 </head>
 <body>
 <div id="topBar">
@@ -2180,17 +2205,21 @@ function renderAcct(){
   if(loggedAdmin){renderAcctAdmin();return;}
   if(loggedEmp){renderAcctEmp();return;}
   byId('acctContent').innerHTML=`
-    <div style="">
-      <div class="panel" style="padding:20px" id="acctFormPanel">
-        <div style="font-weight:700;font-size:15px;margin-bottom:14px" id="acctFormTitle">Sign In</div>
+      <div class="ac-auth${loggedCust?' ac-in':''}" id="acctFormPanel">
+        <div class="ac-side">
+          <h2>Welcome 👋</h2><p>Sign in to shop faster and manage your orders.</p>
+          <ul><li>📦 Track orders live</li><li>🧾 View and download invoices</li><li>↩️ Cancel or return requests</li><li>♥ Save your favourite products</li></ul>
+        </div>
+        <div class="ac-form">
+        <div style="font-weight:800;font-size:19px;margin-bottom:14px" id="acctFormTitle">My Account</div>
         <div id="acctSignIn">
           <div class="mfield"><label>Email</label><input id="acEmail" type="email" placeholder="email@example.com"></div>
           <div class="mfield"><label>Password</label><input id="acPass" type="password" placeholder="Password"></div>
           <div id="acErr" class="merr hidden"></div>
           <button class="mbtn red" onclick="custLogin()">Sign In</button>
           <button class="mbtn outline" style="margin-top:8px" onclick="showRegister()">Create New Account</button>
-          <button style="background:none;border:none;color:#1a237e;font-size:12px;margin-top:8px;width:100%;cursor:pointer;text-decoration:underline" onclick="openPasswordReset()">🔑 Forgot password?</button>
-       <div style="border-top:1px solid #eee;margin-top:12px;padding-top:12px"><button class="mbtn" style="background:#1a237e;color:#fff" onclick="showSellerLogin()">🏪 Seller Login / Register</button></div>
+          <button class="ac-link" onclick="openPasswordReset()">Forgot password?</button>
+          <button class="ac-link" onclick="showSellerLogin()">🏪 Sell with us: Seller Login / Register</button>
         </div>
         <div id="acctRegister" class="hidden">
           <div class="mfield"><label>Full Name *</label><input id="acName" placeholder="Your name"></div>
@@ -2202,28 +2231,26 @@ function renderAcct(){
           <button class="mbtn outline" style="margin-top:8px" onclick="showSignIn()">← Back to Sign In</button>
         </div>
         <div id="acctLoggedIn" class="hidden">
-          <div style="text-align:center;margin-bottom:14px">
-            <div style="width:60px;height:60px;border-radius:50%;background:#c62828;color:#fff;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:700;margin:0 auto 8px" id="acAvatar"></div>
-            <div style="font-weight:700;font-size:16px" id="acLogName"></div>
-            <div style="font-size:12px;color:#666" id="acLogEmail"></div>
-            <button onclick="openAccountSettings('cust')" style="margin-top:8px;background:#1a237e;color:#fff;border:none;padding:6px 12px;border-radius:6px;cursor:pointer;font-size:12px">⚙️ Edit profile / change email &amp; password</button>
+          <div class="ac-hero">
+            <div class="ac-av" id="acAvatar"></div>
+            <div class="ac-who"><small>Welcome back</small><div style="font-weight:800;font-size:20px" id="acLogName"></div><small id="acLogEmail"></small></div>
+            <button class="ac-hbtn" onclick="openAccountSettings('cust')">⚙️ Edit Profile</button>
+            <button class="ac-hbtn" onclick="custLogout()">Sign Out</button>
           </div>
-          <button class="mbtn outline" onclick="custLogout()">Sign Out</button>
+          <div class="ac-grid">
+            <button class="ac-tile" onclick="openTrackOrder()"><i>🚚</i>Track Order</button>
+            <button class="ac-tile" onclick="showPg('wishlist')"><i>♥</i>Wishlist</button>
+            <button class="ac-tile" onclick="showPg('cart')"><i>🛒</i>My Cart</button>
+            <button class="ac-tile" onclick="goHome()"><i>🛍️</i>Shop Now</button>
+          </div>
         </div>
-        <div style="border-top:1px solid #eee;margin-top:16px;padding-top:14px;text-align:center">
-          <div style="font-size:11px;color:#999;margin-bottom:8px">Staff member?</div>
-          <div style="display:flex;gap:8px;justify-content:center">
-            <button class="btn gray sm" onclick="openAdminLogin()">⚙️ Admin Login</button>
-            <button class="btn gray sm" onclick="openEmpLogin()">👷 Employee Login</button>
-          </div>
         </div>
       </div>
-      <div id="myOrders"></div>
-    </div>`;
+      <div id="myOrders"></div>`;
   if(loggedCust){
     byId('acctSignIn').classList.add('hidden');byId('acctRegister').classList.add('hidden');
     byId('acctLoggedIn').classList.remove('hidden');
-    byId('acAvatar').textContent=loggedCust.name.split(' ').map(w=>w[0]).join('');
+    byId('acAvatar').textContent=String(loggedCust.name||'C').split(' ').map(w=>w[0]||'').join('').slice(0,2);
     byId('acLogName').textContent=loggedCust.name;byId('acLogEmail').textContent=loggedCust.email;
   }
 }
@@ -8819,13 +8846,20 @@ renderProds();
       </div></div>`;
   }
 
+  let filter='all';
+  const FILTERS={all:['All',()=>true],active:['Active',o=>!isVoid(o.status)&&o.status!=='Delivered'],done:['Delivered',o=>o.status==='Delivered'],void:['Cancelled / Returned',o=>isVoid(o.status)]};
+  window.acctFilter=f=>{filter=f;draw();};
   function draw(){
     const el=byId('myOrders');if(!el)return;
     if(!loggedCust){el.innerHTML='';return;}
-    const list=mine();
-    el.innerHTML=`<div class="panel" style="padding:16px;margin-top:14px">
-      <div style="font-weight:700;font-size:15px;margin-bottom:10px">📦 My Orders (${list.length})</div>
-      ${list.length?list.map(card).join(''):'<div style="color:#999;text-align:center;padding:16px">No orders yet.</div>'}</div>`;
+    const list=mine(),shown=list.filter(FILTERS[filter][1]);
+    const tile=(v,l)=>`<div class="ac-tile"><b>${v}</b>${l}</div>`;
+    el.innerHTML=`<div class="ac-grid">
+      ${tile(list.length,'Total Orders')}${tile(list.filter(FILTERS.active[1]).length,'Active')}${tile(list.filter(FILTERS.done[1]).length,'Delivered')}${tile(money(list.filter(o=>!isVoid(o.status)).reduce((a,o)=>a+(+o.total||0),0)),'Order Value')}</div>
+    <div class="panel" style="padding:16px;margin-top:14px;border-radius:14px">
+      <div style="font-weight:800;font-size:16px;margin-bottom:10px">📦 My Orders</div>
+      <div class="ac-tabs">${Object.entries(FILTERS).map(([k,v])=>`<button class="ac-tab${k===filter?' on':''}" onclick="acctFilter('${k}')">${v[0]}</button>`).join('')}</div>
+      ${shown.length?shown.map(card).join(''):'<div style="color:#999;text-align:center;padding:24px">No orders here yet.</div>'}</div>`;
   }
 
   function announce(){
@@ -9253,6 +9287,13 @@ nRejectCancel=id=>reqReject(id,'admin');
     },e=>console.error('my profile',e));
   });
   // login button le afno kaam garos bhanera ali parkhine
+  // staff login customer lai dekhidaina: website-link#admin wa website-link#employee bata khulchha
+  const staffLink=()=>{
+    if(location.hash==='#admin'){if(loggedAdmin)showPg('admin');else openAdminLogin();}
+    else if(location.hash==='#employee'){if(loggedEmp)showPg('employee');else openEmpLogin();}
+  };
+  window.addEventListener('hashchange',staffLink);
+  staffLink();
   auth.onAuthStateChanged(u=>setTimeout(()=>restore(u).catch(e=>console.error('auto login',e)),1200));
 })();
 </script>
