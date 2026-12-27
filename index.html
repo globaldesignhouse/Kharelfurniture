@@ -2900,9 +2900,10 @@ function renderAdminOrders(el){
 }
 function ordRows(ords){
   if(!ords.length)return`<tr><td colspan="9" style="text-align:center;padding:24px;color:#999">No orders match this filter.</td></tr>`;
-  return ords.map(o=>`<tr>
+  const tags=orderTags();
+  return ords.map(o=>`<tr style="${tags[o.id]&&tags[o.id].repeat?'background:#fff8e1':''}">
     <td style="font-weight:700;color:#0d47a1">${o.id}${o.cancelReq?'<br><span style="color:#e65100;font-size:10px;font-weight:700">⚠️ Cancel Req</span>':''}</td>
-    <td>${o.customer}<br><span style="font-size:11px;color:#999">${o.phone}</span></td>
+    <td>${o.customer}${tags[o.id]?tags[o.id].html:''}<br><span style="font-size:11px;color:#999">${o.phone}</span></td>
     <td style="font-size:12px;color:#666">${o.items.length} item${o.items.length>1?'s':''}</td>
     <td style="font-weight:700">${SETTINGS.currencySymbol} ${o.total.toLocaleString()}${o.advAmt?'<br><span style="font-size:11px;color:#2e7d32">Adv: '+SETTINGS.currencySymbol+' '+o.advAmt+'</span>':''}</td>
     <td style="font-size:12px">${o.pay}</td>
@@ -2939,14 +2940,14 @@ function adminCustList(){
   const index=c=>{if(em(c.email))ems.set(em(c.email),c);if(ph(c.phone))phs.set(ph(c.phone),c);};
   CUSTS.forEach(x=>{const c={...x,orders:0,spent:0,last:'',registered:true};list.push(c);if(c.id)ids.set(c.id,c);index(c);});
   const num=o=>+String(o.id).replace(/\D/g,'')||0;
-  [...ORDERS].sort((a,b)=>String(a.date||'').localeCompare(String(b.date||''))||num(a)-num(b)).forEach((o,i)=>{
+  [...ORDERS].filter(o=>!(window._hid&&window._hid.has(o.id))).sort((a,b)=>String(a.date||'').localeCompare(String(b.date||''))||num(a)-num(b)).forEach((o,i)=>{
     const e=em(o.email),p=ph(o.phone);if(!o.customer&&!e&&!p)return;
     let c=ids.get(o.uid)||(e&&ems.get(e));
     if(!c&&p){const m=phs.get(p);if(m&&(!e||!m.email||em(m.email)===e))c=m;}
     if(!c&&!e&&!p)c=list.find(x=>!x.email&&!x.phone&&x.name===o.customer);
     if(!c){c={name:o.customer,email:o.email||'',phone:o.phone||'',orders:0,spent:0,joined:o.date||'',registered:false};list.push(c);}
     if(!isVoid(o.status)){c.orders++;c.spent+=Number(o.total)||0;}
-    c.last=o.date||'';c.seq=i+1;
+    c.last=o.date||'';c.seq=i+1;(c.oids=c.oids||[]).push(o.id);
     if(!c.phone)c.phone=o.phone||'';
     index(c);
   });
@@ -2956,7 +2957,7 @@ function renderAdminCustomers(el){
   const all=adminCustList();
   el.innerHTML=`<div class="dtitle">👥 Customers (<span id="custCount">${all.length}</span>)</div>
   <div class="searchRow">
-    <input class="inpf" id="custQ" placeholder="🔍 Search by name, email or phone..." oninput="filtCust(this.value)" style="max-width:400px">
+    <input class="inpf" id="custQ" placeholder="🔍 Name, email, phone, repeat, normal or guest..." oninput="filtCust(this.value)" style="max-width:400px">
   </div>
   <div class="panel"><div style="overflow-x:auto"><table>
     <thead><tr><th>Customer</th><th>Email</th><th>Phone</th><th>Orders</th><th>Spent</th><th>Joined</th></tr></thead>
@@ -2964,15 +2965,15 @@ function renderAdminCustomers(el){
   </table></div></div>`;
 }
 function custRows(cs){
-  return cs.map(c=>{const name=String(c.name||'Customer');return `<tr>
+  return cs.map(c=>{const name=String(c.name||'Customer');return `<tr style="${c.orders>1?'background:#fff8e1':''}">
     <td><div style="display:flex;align-items:center;gap:8px">
       <div style="width:32px;height:32px;border-radius:50%;background:#c62828;color:#fff;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;flex-shrink:0">${_esc(name.split(' ').map(w=>w[0]||'').join('').slice(0,3))}</div>
-      <span style="font-weight:600">${_esc(name)}</span>${c.registered?'':' <span style="font-size:10px;color:#e65100;background:#fff3e0;border-radius:8px;padding:1px 6px">Guest</span>'}</div></td>
+      <span style="font-weight:600">${_esc(name)}</span>${custBadge(c)}</div></td>
     <td style="color:#0d47a1">${_esc(c.email||'—')} ${c.registered&&c.email?`<button class="btn orange sm" title="Reset password" data-em="${_esc(c.email)}" onclick="adminPassResetFor('cus:'+this.dataset.em)">🔑</button>`:''}</td>
     <td>${_esc(c.phone||'—')}</td>
     <td style="text-align:center;font-weight:700">${c.orders}</td>
     <td style="font-weight:700;color:#2e7d32">${SETTINGS.currencySymbol} ${Number(c.spent||0).toLocaleString()}</td>
-    <td style="color:#999">${_esc(c.joined||'')}</td>
+    <td style="color:#999">${_esc(c.joined||'')}${isAdminUser()?` <button class="btn red sm" title="Delete customer" data-k="${_esc(c.id?'u:'+c.id:'o:'+((c.oids||[])[0]||''))}" onclick="adminDeleteCustomer(this.dataset.k)">🗑️</button>`:''}</td>
   </tr>`;}).join('');
 }
 function filtCust(q){
@@ -2980,7 +2981,7 @@ function filtCust(q){
   const lq=String(q||'').toLowerCase();
   const all=adminCustList();
   const n=byId('custCount');if(n)n.textContent=all.length;
-  el.innerHTML=custRows(all.filter(c=>[c.name,c.email,c.phone].some(v=>String(v||'').toLowerCase().includes(lq))));
+  el.innerHTML=custRows(all.filter(c=>[c.name,c.email,c.phone,custType(c)].some(v=>String(v||'').toLowerCase().includes(lq))));
 }
 
 let empSearchQuery='';
@@ -6385,6 +6386,7 @@ function renderAdminSellerList(){
      ${s.status!=='Approved'?`<button class="btn green sm" onclick="adminApproveSeller('${s.id}')">${s.status==='Pending'?'Approve':'Activate'}</button>`:`<button class="btn gray sm" onclick="adminSuspendSeller('${s.id}')">Suspend</button>`}
      ${s.status==='Pending'?`<button class="btn red sm" onclick="adminRejectSeller('${s.id}')">Reject</button>`:''}
      ${s.status==='Approved'?`<button class="btn green sm" onclick="adminMarkPaid('${s.id}')">💸 Record payout</button>`:''}
+     ${s.status==='Suspended'&&isAdminUser()?`<button class="btn red sm" onclick="adminDeleteSeller('${s.id}')">🗑️ Delete seller</button>`:''}
      <button class="btn orange sm" onclick="adminSendReset('${s.id}')">📧 Reset link</button>
      <button class="btn blue sm" onclick="adminPassResetFor('sel:${s.email}')">🔑 Password</button></div></div>`;
   }).join('')||'<div class="panel" style="padding:24px;text-align:center;color:#999">No sellers found.</div>';
@@ -9046,6 +9048,97 @@ nRejectCancel=id=>reqReject(id,'admin');
     return html+returnPanel(returnSummary(all.filter(o=>o.status==='Returned'),S.id),sales);
   };
   window._returnSummary=returnSummary;
+})();
+</script>
+<!-- ═══════════ ADMIN: DELETE CUSTOMER / SUSPENDED SELLER ═══════════ -->
+<script>
+(function(){
+  window._hid=new Set();
+  let unsub=null;
+  const listen=listenCustsRealtime;
+  listenCustsRealtime=function(){
+    listen.apply(this,arguments);
+    if(unsub)unsub();
+    unsub=db.collection('deletedCustomers').onSnapshot(sn=>{
+      window._hid=new Set();
+      sn.docs.forEach(d=>(d.data().orderIds||[]).forEach(id=>window._hid.add(id)));
+      if(curATab==='Customers'&&byId('custQ'))filtCust(byId('custQ').value);
+    },e=>console.error('deletedCustomers',e));
+  };
+
+  window.adminDeleteCustomer=function(key){
+    if(!isAdminUser()){toast('⚠️ Only admin can delete customers');return;}
+    const id=key.slice(2);
+    const c=adminCustList().find(x=>key[0]==='u'?x.id===id:!x.id&&(x.oids||[]).includes(id));
+    if(!c){toast('⚠️ Customer not found');return;}
+    const oids=c.oids||[];
+    openPwGate('Delete customer '+(c.name||'')+' permanently? Their '+oids.length+' order(s) stay in your sales records. Enter admin password.',async()=>{
+      try{
+        const b=db.batch();
+        b.set(db.collection('deletedCustomers').doc(c.id||('g_'+Date.now())),{name:c.name||'',orderIds:oids,ts:Date.now()},{merge:true});
+        if(c.id)b.delete(db.collection('customers').doc(c.id));
+        await b.commit();
+        const i=CUSTS.findIndex(x=>x.id===c.id);if(c.id&&i>-1)CUSTS.splice(i,1);
+        oids.forEach(o=>window._hid.add(o));
+        toast('🗑️ Customer deleted');renderAdmin('Customers');
+      }catch(e){toast('⚠️ Delete failed: '+(e.code||e.message));}
+    });
+  };
+
+  // when the LAST order of a customer (account or guest) is deleted, remove them too.
+  // Guests come from orders, so they disappear by themselves; accounts are removed here.
+  const delOrders=doDeleteOrders;
+  doDeleteOrders=async function(ids){
+    const emptied=adminCustList().filter(c=>c.id&&(c.oids||[]).length&&c.oids.every(o=>ids.includes(o)));
+    await delOrders(ids);
+    for(const c of emptied){
+      if(ORDERS.some(o=>c.oids.includes(o.id)))continue;   // an order failed to delete
+      try{
+        await db.collection('customers').doc(c.id).delete();
+        const i=CUSTS.findIndex(x=>x.id===c.id);if(i>-1)CUSTS.splice(i,1);
+      }catch(e){console.error('auto delete customer',e);}
+    }
+  };
+
+  // ── Repeat / Normal / Guest ──
+  const pill=(t,bg,fg)=>' <span style="font-size:10px;font-weight:700;color:'+fg+';background:'+bg+';border-radius:8px;padding:1px 6px;white-space:nowrap">'+t+'</span>';
+  const badges=(registered,repeat)=>(repeat?pill('⭐ Repeat','#ffe082','#5d4037'):'')+(registered?(repeat?'':pill('Normal','#e8eaf6','#1a237e')):pill('Guest','#fff3e0','#e65100'));
+  window.custType=c=>[c.orders>1?'repeat repeated regular':'',c.registered?(c.orders>1?'':'normal'):'guest'].join(' ');
+  window.custBadge=c=>badges(c.registered,c.orders>1);
+  // an order is a "repeat" order when the same customer already has an earlier one
+  window.orderTags=function(){
+    const tags={},by={};ORDERS.forEach(o=>by[o.id]=o);
+    adminCustList().forEach(c=>{
+      let earlier=0;
+      (c.oids||[]).forEach(id=>{
+        const o=by[id];if(!o)return;
+        const repeat=earlier>0&&!isVoid(o.status);
+        tags[id]={repeat,html:badges(c.registered,repeat)};
+        if(!isVoid(o.status))earlier++;
+      });
+    });
+    return tags;
+  };
+
+  window.adminDeleteSeller=function(id){
+    const s=SELLERS.find(x=>x.id===id);
+    if(!isAdminUser()||!s)return;
+    if(s.status!=='Suspended'){toast('⚠️ Suspend the seller first');return;}
+    const due=sStats(s).fin.due;
+    openPwGate('Delete seller '+s.name+' permanently, with their products, coupons and staff logins?'+(due>0?' WARNING: you still owe this seller '+due.toLocaleString()+'.':'')+' Enter admin password.',async()=>{
+      try{
+        for(const coll of ['products','coupons','sellerStaff']){
+          const q=await db.collection(coll).where('sellerId','==',id).get();
+          for(const d of q.docs)await d.ref.delete();
+        }
+        await db.collection('sellerPrivate').doc(id).delete();
+        await db.collection('sellers').doc(id).delete();   // last, so a failed run can be repeated
+        const i=SELLERS.findIndex(x=>x.id===id);if(i>-1)SELLERS.splice(i,1);
+        for(let j=PRODS.length-1;j>=0;j--)if(PRODS[j].sellerId===id)PRODS.splice(j,1);
+        toast('🗑️ Seller deleted');renderAdmin('Sellers');renderProds();
+      }catch(e){toast('⚠️ Delete failed: '+(e.code||e.message));}
+    });
+  };
 })();
 </script>
 </body>
