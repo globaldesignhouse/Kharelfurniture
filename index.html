@@ -1553,6 +1553,10 @@ function init(){
   if(typeof auth !== 'undefined'){
     let started=false;
     auth.onAuthStateChanged(u=>{
+      // admin dashboard khulai cha tara browser ko login arko account ma badliyo bhane admin login ma pathaune
+      if(loggedAdmin&&!(typeof STAFF_MODE!=='undefined'&&STAFF_MODE)&&!isAdminUser()){
+        loggedAdmin=null;syncTopBar();showPg('adminlogin');toast('⚠️ Admin session ended (another account signed in). Please log in again.');
+      }
       if(!u){auth.signInAnonymously().catch(err=>{console.error(err);if(!started){started=true;startListeners();}});return;}
       if(!u.isAnonymous&&u.uid!==ADMIN_UID&&!loggedCust&&!loggedSeller){db.collection('customers').doc(u.uid).get().then(d=>{if(d.exists){loggedCust=d.data();CUSTS=[loggedCust];listenOrdersRealtime();}}).catch(()=>{});}
       if(!started){started=true;startListeners();}
