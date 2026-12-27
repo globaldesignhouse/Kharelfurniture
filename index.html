@@ -488,6 +488,7 @@ img{max-width:100%}
       <div class="mfield"><label>Email or Username</label><input id="aEmail" type="text" placeholder="Enter email or username" autocomplete="off"></div>
       <div class="mfield"><label>Password</label><input id="aPass" type="password" placeholder="Enter password"></div>
       <button class="mbtn red" onclick="doAdminLogin()">Sign In to Admin Panel</button>
+      <button onclick="var e=byId('aEmail').value.trim();openPasswordReset();byId('resetEmail').value=e.includes('@')?e:'';" style="background:none;border:none;color:#1a237e;font-size:12px;margin-top:8px;width:100%;cursor:pointer;text-decoration:underline">🔑 Forgot password?</button>
       <button class="mbtn outline" style="margin-top:8px" onclick="goHome()">← Back to Store</button>
     </div>
   </div>
@@ -504,6 +505,7 @@ img{max-width:100%}
       <div class="mfield"><label>Email or Username</label><input id="eEmail" type="text" placeholder="Enter email or username" autocomplete="off"></div>
       <div class="mfield"><label>Password</label><input id="ePass" type="password" placeholder="Enter password"></div>
       <button class="mbtn blue" onclick="doEmpLogin()">Sign In to Employee Portal</button>
+      <button onclick="var e=byId('eEmail').value.trim();openPasswordReset();byId('resetEmail').value=e.includes('@')?e:'';" style="background:none;border:none;color:#1a237e;font-size:12px;margin-top:8px;width:100%;cursor:pointer;text-decoration:underline">🔑 Forgot password?</button>
       <button class="mbtn outline" style="margin-top:8px" onclick="goHome()">← Back to Store</button>
     </div>
   </div>
@@ -5594,6 +5596,7 @@ init();
     <input class="inpf" id="slPass" type="password" placeholder="Password *" style="margin-bottom:8px">
     <div id="slErr" style="color:#c62828;font-size:12px;margin-bottom:8px;display:none"></div>
     <button onclick="doSellerLogin()" class="btn red" style="width:100%;margin-bottom:8px">Login</button>
+    <button onclick="var e=byId('slEmail').value.trim();byId('mSellerLogin').style.display='none';openPasswordReset();byId('resetEmail').value=e;" style="background:none;border:none;color:#1a237e;font-size:12px;margin-bottom:8px;width:100%;cursor:pointer;text-decoration:underline">🔑 Forgot password?</button>
     <button onclick="showSellerRegForm()" style="background:none;border:1px solid #1a237e;color:#1a237e;width:100%;padding:10px;border-radius:6px;cursor:pointer;font-size:13px">Register as Seller</button>
     <button onclick="document.getElementById('mSellerLogin').style.display='none'" style="background:none;border:none;color:#aaa;font-size:12px;margin-top:8px;width:100%;cursor:pointer">Cancel</button>
   </div>
