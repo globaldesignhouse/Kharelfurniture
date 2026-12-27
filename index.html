@@ -2251,27 +2251,63 @@ function renderAcctEmp(){
 }
 function showRegister(){byId('acctSignIn').classList.add('hidden');byId('acctRegister').classList.remove('hidden');}
 function showSignIn(){byId('acctRegister').classList.add('hidden');byId('acctSignIn').classList.remove('hidden');}
+// Firebase Auth ma account chha tara customer profile chaina (admin le delete gareko) bhane pheri banaune.
+// Admin / employee / seller staff ko login bata customer profile bandaina.
+async function custProfile(user,name,phone){
+  const uid=user.uid,ref=db.collection('customers').doc(uid);
+  const d=await ref.get();
+  if(d.exists)return d.data();
+  if(uid===ADMIN_UID)return null;
+  for(const coll of ['admins','empUids','sellerStaff']){
+    if((await db.collection(coll).doc(uid).get()).exists)return null;
+  }
+  const mail=(user.email||'').toLowerCase();
+  const c={id:uid,name:name||user.displayName||mail.split('@')[0],email:mail,phone:phone||'',orders:0,spent:0,joined:new Date().toLocaleDateString(),address:''};
+  await ref.set(c);
+  return c;
+}
+function custEnter(c,msg){
+  loggedCust=c;CUSTS=[c];toast(msg);listenOrdersRealtime();renderAcct();
+}
+function custAuthError(e){
+  if(['auth/wrong-password','auth/invalid-credential','auth/invalid-login-credentials','auth/user-not-found','auth/invalid-email'].includes(e.code))return 'Invalid email or password';
+  return 'Could not sign in: '+(e.code||e.message);
+}
 function custLogin(){
   const email=gv('acEmail').toLowerCase(),pass=gv('acPass');
   byId('acErr').classList.add('hidden');
-  auth.signInWithEmailAndPassword(email,pass).then(c=>db.collection('customers').doc(c.user.uid).get().then(d=>{
-    if(!d.exists){auth.signOut();se('acErr','Customer account not found');return;}
-    loggedCust=d.data();CUSTS=[loggedCust];toast('✅ Signed in as '+loggedCust.name);listenOrdersRealtime();renderAcct();
-  })).catch(()=>se('acErr','Invalid email or password'));
+  auth.signInWithEmailAndPassword(email,pass).then(async r=>{
+    const c=await custProfile(r.user);
+    if(!c){await auth.signOut();se('acErr','Customer account not found');return;}
+    custEnter(c,'✅ Signed in as '+c.name);
+  }).catch(e=>se('acErr',custAuthError(e)));
 }
 function custRegister(){
-  const name=gv('acName'),email=gv('acRegEmail').toLowerCase(),pass=gv('acRegPass');
+  const name=gv('acName'),email=gv('acRegEmail').toLowerCase(),pass=gv('acRegPass'),phone=gv('acPhone');
   byId('acRegErr').classList.add('hidden');
   if(!name){se('acRegErr','Name required');return;}
   if(!email||!email.includes('@')){se('acRegErr','Valid email required');return;}
   if(!pass||pass.length<6){se('acRegErr','Password min 6 chars');return;}
   const u=auth.currentUser;
   const p=(u&&u.isAnonymous)?u.linkWithCredential(firebase.auth.EmailAuthProvider.credential(email,pass)):auth.createUserWithEmailAndPassword(email,pass);
-  p.then(r=>{
+  p.then(async r=>{
     const uid=(r.user||u).uid;
-    const newC={id:uid,name,email,phone:gv('acPhone'),orders:0,spent:0,joined:new Date().toLocaleDateString(),address:''};
-    return db.collection('customers').doc(uid).set(newC).then(()=>{loggedCust=newC;CUSTS=[newC];toast('✅ Account created!');listenOrdersRealtime();renderAcct();});
-  }).catch(e=>se('acRegErr',e.code==='auth/email-already-in-use'?'Email already registered':'Could not register: '+e.message));
+    const newC={id:uid,name,email,phone,orders:0,spent:0,joined:new Date().toLocaleDateString(),address:''};
+    await db.collection('customers').doc(uid).set(newC);
+    custEnter(newC,'✅ Account created!');
+  }).catch(async e=>{
+    if(e.code!=='auth/email-already-in-use'){se('acRegErr','Could not register: '+e.message);return;}
+    // email pahile nai registered: password milyo bhane profile pheri banaune
+    try{
+      const r=await auth.signInWithEmailAndPassword(email,pass);
+      const c=await custProfile(r.user,name,phone);
+      if(!c){await auth.signOut();se('acRegErr','Email already registered');return;}
+      custEnter(c,'✅ Signed in as '+c.name);
+    }catch(err){
+      const m=custAuthError(err);
+      se('acRegErr',m==='Invalid email or password'?'Email already registered. Use your old password, or reset it from Sign In.':m);
+    }
+  });
 }
 function custLogout(){loggedCust=null;CUSTS=[];ORDERS.length=0;auth.signOut();renderAcct();}
 
@@ -9075,7 +9111,7 @@ nRejectCancel=id=>reqReject(id,'admin');
     openPwGate('Delete customer '+(c.name||'')+' permanently? Their '+oids.length+' order(s) stay in your sales records. Enter admin password.',async()=>{
       try{
         const b=db.batch();
-        b.set(db.collection('deletedCustomers').doc(c.id||('g_'+Date.now())),{name:c.name||'',orderIds:oids,ts:Date.now()},{merge:true});
+        b.set(db.collection('deletedCustomers').doc(c.id||('g_'+Date.now())),{name:c.name||'',ts:Date.now(),...(oids.length?{orderIds:firebase.firestore.FieldValue.arrayUnion(...oids)}:{})},{merge:true});
         if(c.id)b.delete(db.collection('customers').doc(c.id));
         await b.commit();
         const i=CUSTS.findIndex(x=>x.id===c.id);if(c.id&&i>-1)CUSTS.splice(i,1);
