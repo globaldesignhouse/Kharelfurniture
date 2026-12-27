@@ -7113,6 +7113,12 @@ async function syncOrderCounters(){
       const max=orders.docs.reduce((m,d)=>{const x=re.exec(d.id);return x?Math.max(m,+x[1]):m;},0);
       if(c.data().n!==max)await c.ref.update({n:max});
     }
+    // delete bhaisakeko order number "hidden" list bata hataune, natra tehi number ko naya order customer list ma dekhidaina
+    const live=new Set(orders.docs.map(d=>d.id));
+    for(const t of (await db.collection('deletedCustomers').get()).docs){
+      const gone=(t.data().orderIds||[]).filter(id=>!live.has(id));
+      if(gone.length)await t.ref.update({orderIds:firebase.firestore.FieldValue.arrayRemove(...gone)});
+    }
   }catch(e){console.error('sync order counters',e);toast('⚠️ Serial number update failed — publish the new Firestore rules');}
 }
 
@@ -9235,6 +9241,17 @@ nRejectCancel=id=>reqReject(id,'admin');
       listenSellersRealtime();window._startL&&window._startL();curSTab='Overview';renderSellerDashboard();
     }
   }
+  // admin le delete gareko customer logged in nai chha bhane logout garne; feri Sign In garda account reactivate hunchha
+  let stopMe=null;
+  auth.onAuthStateChanged(u=>{
+    if(stopMe){stopMe();stopMe=null;}
+    if(!u||u.isAnonymous)return;
+    stopMe=db.collection('customers').doc(u.uid).onSnapshot(d=>{
+      if(!d.exists&&!d.metadata.fromCache&&loggedCust&&loggedCust.id===u.uid){
+        custLogout();toast('⚠️ Your account was removed. Sign in again to reactivate it.');
+      }
+    },e=>console.error('my profile',e));
+  });
   // login button le afno kaam garos bhanera ali parkhine
   auth.onAuthStateChanged(u=>setTimeout(()=>restore(u).catch(e=>console.error('auto login',e)),1200));
 })();
