@@ -4769,9 +4769,9 @@ function setReviewStar(n){
   document.querySelectorAll('#starRow span').forEach((el,i)=>el.classList.toggle('on',i<n));
 }
 async function submitReview(){
-  const name=(document.getElementById('reviewName')||{}).value?.trim();
-  const text=(document.getElementById('reviewText')||{}).value?.trim();
-  if(!name||!text){toast('Fill in name and review!');return;}
+  const name=(document.getElementById('reviewName')||{}).value?.trim()||String((loggedCust&&loggedCust.name)||(loggedSeller&&loggedSeller.name)||'Customer').slice(0,60);
+  const text=(document.getElementById('reviewText')||{}).value?.trim()||''; // sirf star bhi chalega
+  if(!(reviewStar>=1&&reviewStar<=5)){toast('Star select karein');return;}
   if(name.length>60||text.length>1000){toast('Name 60 / review 1000 characters samma');return;}
   if(_revBusy)return;_revBusy=true;
   const pid=reviewProdId,fromAsk=!!_askOrder,stars=reviewStar;
@@ -4781,7 +4781,7 @@ async function submitReview(){
     const u=auth.currentUser; // one review per person per product
     await db.collection('reviews').doc(u.uid+'_'+pid).set({pid:String(pid),name,text,stars,date:new Date().toLocaleDateString(),uid:u.uid,ts:Date.now(),...(e.proof||{})});
     closeReview();toast('Review submitted! Thank you 🙏');if(!fromAsk)openDetail(pid);
-  }catch(x){console.error(x);toast('⚠️ Review pathauna sakiyena');}
+  }catch(x){console.error(x);toast('⚠️ Review submit nahi hua: '+(x.code||x.message));}
   finally{_revBusy=false;}
 }
 // ✕ / Cancel / Submit: close, and don't ask again for that order
@@ -5629,8 +5629,8 @@ init();
   <div id="reviewAsk" style="display:none;font-size:13px;color:#2e7d32;background:#e8f5e9;border-radius:8px;padding:8px 10px;margin-bottom:8px">✅ Your order has been delivered. Would you like to review it? (Optional — press ✕ to skip)</div>
   <div style="font-weight:600;font-size:14px;margin-bottom:10px;color:#555" id="reviewProdName"></div>
   <div class="starRow" id="starRow"><span onclick="setReviewStar(1)">★</span><span onclick="setReviewStar(2)">★</span><span onclick="setReviewStar(3)">★</span><span onclick="setReviewStar(4)">★</span><span onclick="setReviewStar(5)">★</span></div>
-  <input class="inpf" id="reviewName" placeholder="Your name" style="margin-bottom:8px">
-  <textarea class="inpf" id="reviewText" placeholder="Your review..." rows="3" style="resize:none;margin-bottom:12px"></textarea>
+  <input class="inpf" id="reviewName" placeholder="Your name (optional)" style="margin-bottom:8px">
+  <textarea class="inpf" id="reviewText" placeholder="Your review (optional)" rows="3" style="resize:none;margin-bottom:12px"></textarea>
   <div style="display:flex;gap:8px">
     <button onclick="submitReview()" class="btn red">Submit</button>
     <button onclick="closeReview()" class="btn" style="background:#eee;color:#333">Cancel</button>
