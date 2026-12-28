@@ -52,6 +52,8 @@
     });
   })();
   const auth = firebase.auth();
+  // Har tab ka login alag: refresh par rahega, doosre tab / incognito me nahi jayega
+  auth.setPersistence(firebase.auth.Auth.Persistence.SESSION).catch(e=>console.error(e));
 </script>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
@@ -9246,10 +9248,8 @@ nRejectCancel=id=>reqReject(id,'admin');
     if(!u||u.isAnonymous||!auth.currentUser||auth.currentUser.uid!==u.uid||busy())return;
     const on=document.querySelector('.pg.on'),pg=on?on.id:'';
     const sm=byId('mSellerLogin'),sellerForm=!!sm&&sm.style.display&&sm.style.display!=='none';
-    // customer aru page herdai chha bhane zabardasti dashboard ma nalane
-    const free=sellerForm||['pg-adminlogin','pg-emplogin','pg-account'].includes(pg)||(pg==='pg-home'&&!location.search&&!location.hash);
-    if(!free)return;
-    const get=async coll=>{const d=await db.collection(coll).doc(u.uid).get();return d.exists?d.data():null;};
+    const wasHome=sessionStorage.getItem('kf_pg')==='pg-home';
+    const get=async coll=>{try{const d=await db.collection(coll).doc(u.uid).get();return d.exists?d.data():null;}catch(e){console.error('auto login',coll,e);return null;}};
     let admin=u.uid===ADMIN_UID?{name:ADMIN.name}:null;
     if(!admin){const a=await get('admins');if(a&&a.active!==false){admin={name:a.name||'Admin'};SUB_ADMIN=u.uid;}}
     if(busy())return;
@@ -9257,12 +9257,13 @@ nRejectCancel=id=>reqReject(id,'admin');
       loggedAdmin=true;byId('adminWelcome').textContent='👤 '+admin.name;
       syncTopBar();showPg('admin');aTab('Overview');window._startL&&window._startL();
       syncOrderCounters();
+      if(wasHome)goHome();
       return;
     }
     const emp=await get('empUids');
-    if(emp){if(emp.active!==false&&!busy())await enterEmp(u.uid,u.email);return;}
+    if(emp){if(emp.active!==false&&!busy()){await enterEmp(u.uid,u.email);if(wasHome)goHome();}return;}
     const staff=await get('sellerStaff');
-    if(staff){if(staff.active!==false&&!busy())await sellerStaffLogin(u.uid);return;}
+    if(staff){if(staff.active!==false&&!busy()){await sellerStaffLogin(u.uid);if(wasHome)goHome();}return;}
     const cust=await get('customers');
     if(cust&&!sellerForm){
       if(!busy()){loggedCust=cust;CUSTS=[cust];listenOrdersRealtime();if(pg==='pg-account')renderAcct();}
@@ -9272,6 +9273,7 @@ nRejectCancel=id=>reqReject(id,'admin');
     if(s&&s.status==='Approved'&&!busy()){
       loggedSeller=s;SELLERS=[s];SELLER_CTX={id:s.id,byAdmin:false};if(sm)sm.style.display='none';
       listenSellersRealtime();window._startL&&window._startL();curSTab='Overview';renderSellerDashboard();
+      if(wasHome)goHome();
     }
   }
   // admin le delete gareko customer logged in nai chha bhane logout garne; feri Sign In garda account reactivate hunchha
@@ -9294,6 +9296,29 @@ nRejectCancel=id=>reqReject(id,'admin');
   window.addEventListener('hashchange',staffLink);
   staffLink();
   auth.onAuthStateChanged(u=>setTimeout(()=>restore(u).catch(e=>console.error('auto login',e)),1200));
+})();
+</script>
+<!-- ═══════════ 10 minute tak kuch na kiya to automatic logout ═══════════ -->
+<script>
+(function(){
+  if(typeof auth==='undefined')return;
+  const LIMIT=10*60*1000;
+  let out=false;
+  const real=()=>!!(auth.currentUser&&!auth.currentUser.isAnonymous);
+  const touch=()=>sessionStorage.setItem('kf_last',Date.now());
+  function check(){
+    const last=Number(sessionStorage.getItem('kf_last'));
+    if(out||!real()||!last||Date.now()-last<LIMIT)return;
+    out=true;sessionStorage.setItem('kf_idle','1');
+    auth.signOut().then(()=>location.reload()).catch(e=>{out=false;console.error(e);});
+  }
+  ['pointerdown','pointermove','keydown','input','scroll','touchstart','wheel'].forEach(ev=>
+    window.addEventListener(ev,()=>{check();if(!out)touch();},{capture:true,passive:true}));
+  auth.onAuthStateChanged(()=>{if(!sessionStorage.getItem('kf_last'))touch();check();});
+  setInterval(check,5000);
+  document.addEventListener('visibilitychange',check);
+  window.addEventListener('pagehide',()=>{const p=document.querySelector('.pg.on');if(p)sessionStorage.setItem('kf_pg',p.id);});
+  if(sessionStorage.getItem('kf_idle')){sessionStorage.removeItem('kf_idle');setTimeout(()=>toast('⏱️ 10 minute tak activity nahi thi, isliye logout ho gaya'),800);}
 })();
 </script>
 </body>
