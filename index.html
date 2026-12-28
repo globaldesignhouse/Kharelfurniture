@@ -9321,6 +9321,35 @@ nRejectCancel=id=>reqReject(id,'admin');
   if(sessionStorage.getItem('kf_idle')){sessionStorage.removeItem('kf_idle');setTimeout(()=>toast('⏱️ 10 minute tak activity nahi thi, isliye logout ho gaya'),800);}
 })();
 </script>
+<!-- ═══════════ PASSWORD SHOW / HIDE (eye button) ═══════════ -->
+<style>
+.pwWrap{display:block;position:relative;min-width:0}
+.pwWrap>input{width:100%!important;margin:0!important;padding-right:42px!important;box-sizing:border-box}
+.pwEye{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:34px;height:30px;display:flex;align-items:center;justify-content:center;background:none;border:0;padding:0;color:#666;cursor:pointer}
+.pwWrap>input::-ms-reveal{display:none}
+</style>
+<script>
+(function(){
+  const EYE='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>';
+  const OPEN=EYE+'</svg>', OFF=EYE+'<path d="M3 3l18 18"/></svg>';
+  function add(inp){
+    if(inp.dataset.eye)return;inp.dataset.eye='1';
+    const cs=getComputedStyle(inp),w=document.createElement('span'),b=document.createElement('button');
+    w.className='pwWrap';w.style.margin=cs.margin;w.style.flex=cs.flex;
+    if(inp.style.width)w.style.width=inp.style.width;
+    inp.parentNode.insertBefore(w,inp);w.appendChild(inp);
+    b.type='button';b.className='pwEye';
+    const set=show=>{inp.type=show?'text':'password';b.innerHTML=show?OPEN:OFF;b.setAttribute('aria-label',show?'Hide password':'Show password');};
+    b.onclick=e=>{e.preventDefault();e.stopPropagation();set(inp.type==='password');};
+    // khali hone par (form reset / logout) wapas hide
+    inp.addEventListener('focus',()=>{if(!inp.value)set(false);});
+    set(false);w.appendChild(b);
+  }
+  const scan=()=>document.querySelectorAll('input[type="password"]:not([data-eye])').forEach(add);
+  scan();
+  new MutationObserver(scan).observe(document.documentElement,{childList:true,subtree:true});
+})();
+</script>
 </body>
 </html>
 
