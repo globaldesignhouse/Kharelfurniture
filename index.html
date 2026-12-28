@@ -8067,6 +8067,7 @@ function renderCoTotal(){
   const cd=typeof getCouponDiscount==='function'?getCouponDiscount(sub):0;
   const total=Math.max(0,sub-pd+ship+vat-cd);
   const row=(a,b,st)=>`<div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:4px${st||''}"><span>${a}</span><span>${b}</span></div>`;
+  t.dataset.amt=total;
   t.innerHTML=row('Subtotal',cs+' '+sub.toLocaleString())
     +(pd>0?row('🏪 Store Pickup Discount','-'+cs+' '+pd.toLocaleString(),';color:#2e7d32;font-weight:700'):'')
     +row('Delivery',pickup?'FREE (Pickup) ✅':(ship?cs+' '+ship:'FREE ✅'),(ship&&!pickup)?'':';color:#2e7d32')
@@ -9349,6 +9350,77 @@ nRejectCancel=id=>reqReject(id,'admin');
   scan();
   new MutationObserver(scan).observe(document.documentElement,{childList:true,subtree:true});
 })();
+</script>
+<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+<script>
+// ═══════════════ QR Payment: bill amount ke saath QR (merchant Fonepay / NepalPay / Bank QR) ═══════════════
+function qrCrc(s){
+  let c=0xFFFF;
+  for(const b of new TextEncoder().encode(s)){c^=b<<8;for(let i=0;i<8;i++)c=(c&0x8000?(c<<1)^0x1021:c<<1)&0xFFFF;}
+  return c.toString(16).toUpperCase().padStart(4,'0');
+}
+// Merchant QR text me amount (tag 54) jodta hai. Personal / galat QR ho to '' lautata hai.
+function qrWithAmount(text,amount){
+  if(!/^000201/.test(text)||!(amount>0))return '';
+  if(text.slice(-8,-4)!=='6304'||qrCrc(text.slice(0,-4))!==text.slice(-4).toUpperCase())return '';
+  const tags=[];
+  for(let i=0;i<text.length;){
+    const id=text.substr(i,2),len=parseInt(text.substr(i+2,2),10);
+    if(isNaN(len))return '';
+    tags.push([id,text.substr(i+4,len)]);i+=4+len;
+  }
+  if(!tags.some(t=>t[0]==='53'&&t[1]==='524'))return ''; // sirf NPR
+  const out=tags.filter(t=>t[0]!=='54'&&t[0]!=='63').map(t=>t[0]==='01'?['01','12']:t);
+  const at=out.findIndex(t=>+t[0]>54);
+  out.splice(at<0?out.length:at,0,['54',String(amount)]);
+  const body=out.map(([id,v])=>id+String(v.length).padStart(2,'0')+v).join('')+'6304';
+  return body+qrCrc(body);
+}
+const _qrText={};
+// Upload ki hui QR photo ko padhta hai (ek baar, phir cache)
+function qrRead(src){
+  return _qrText[src]||(_qrText[src]=new Promise(res=>{
+    const im=new Image();
+    im.crossOrigin='anonymous';
+    im.onload=()=>{
+      try{
+        const k=Math.min(1,1000/Math.max(im.width,im.height)),cv=document.createElement('canvas');
+        cv.width=Math.round(im.width*k);cv.height=Math.round(im.height*k);
+        const x=cv.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,cv.width,cv.height);x.drawImage(im,0,0,cv.width,cv.height);
+        const d=x.getImageData(0,0,cv.width,cv.height),r=window.jsQR&&jsQR(d.data,d.width,d.height);
+        res(r?r.data:'');
+      }catch(e){res('');}
+    };
+    im.onerror=()=>res('');
+    im.src=src;
+  }));
+}
+let _qrSeq=0;
+const _selQR0=selectQRSubMethod;
+selectQRSubMethod=function(subMethod){
+  _selQR0(subMethod);
+  const seq=++_qrSeq,box=byId('qrImageBox'),{src}=getQRSourceForMethod(subMethod);
+  const amt=Number((byId('coTotal')||{}).dataset?.amt||0);
+  if(!box||!src||!amt)return;
+  const label=subMethod==='BankQR'?'Bank QR':subMethod;
+  const money=SETTINGS.currencySymbol+' '+amt.toLocaleString();
+  qrRead(src).then(text=>{
+    if(seq!==_qrSeq)return; // is beech method ya total badal gaya
+    const data=window.qrcode?qrWithAmount(text,amt):'';
+    if(data){
+      qrcode.stringToBytes=qrcode.stringToBytesFuncs['UTF-8'];
+      const q=qrcode(0,'M');q.addData(data);q.make();
+      box.innerHTML=`<div><img src="${q.createDataURL(6,24)}" style="width:220px;max-width:100%;image-rendering:pixelated"><div style="font-size:18px;font-weight:700;color:#ad1457">${money}</div><div style="font-size:11px;color:#888">${label} · Scan karein, amount apne aap aayega</div></div>`;
+    }else{
+      box.insertAdjacentHTML('beforeend',`<div style="margin-left:10px;font-size:13px;font-weight:700;color:#ad1457">Scan karke<br>${money}<br>amount likhein</div>`);
+    }
+  });
+};
+// Total badalte hi (coupon, pickup) QR dobara banta hai
+new MutationObserver(()=>{
+  if((byId('coPay')||{}).value==='QR Payment')selectQRSubMethod(byId('coQRMethod').value||'eSewa');
+}).observe(byId('coTotal'),{childList:true});
 </script>
 </body>
 </html>
